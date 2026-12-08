@@ -83,6 +83,46 @@ The standalone Node build serves the site and SRS from one process on a local SQ
 
 After a pull: `bun install && bun run build && systemctl --user restart quizapp`. Back up with the service stopped: `DB_PATH=srs.db bunx srs backup backups/srs-$(date +%F).db` (`srs backup` reads `DB_PATH`, not `SRS_DB_PATH`).
 
+## Podman
+
+The `Containerfile` builds the same standalone server into an image. The database is `/data/srs.db` on a named volume, and settings come from `.env` at run time (`.env` is never copied into the image). Funnel runs on the host as in Self-hosting.
+
+Run `bun install` once outside the container first, so `bun.lock` matches `package.json`; the image installs with `--frozen-lockfile`.
+
+```sh
+podman build -t quizapp .
+podman volume create quizapp-data
+```
+
+`.env` for the container needs `OPAQUE_SERVER_SETUP` (Vercel's value, to keep existing accounts). Leave out `SRS_DB_PATH`, `HOST` and `PORT`, which the image sets. Podman's `--env-file` reads `KEY=value` lines literally, so don't put quotes around values.
+
+Copy an existing database into the volume (optional; for a database exported from Turso, see Self-hosting step 3):
+
+```sh
+podman run --rm -v quizapp-data:/data -v "$PWD/srs.db":/in.db:ro,z quizapp cp /in.db /data/srs.db
+```
+
+Try it in the foreground:
+
+```sh
+podman run --rm --name quizapp -p 127.0.0.1:4359:4359 -v quizapp-data:/data --env-file .env quizapp
+```
+
+Run it as the `quizapp` user service with Quadlet. `deploy/quizapp.container` publishes on `127.0.0.1:4359` only. Use it instead of `deploy/quizapp.service`, not as well, since both become `quizapp.service`:
+
+```sh
+mkdir -p ~/.config/containers/systemd && cp deploy/quizapp.container ~/.config/containers/systemd/
+systemctl --user daemon-reload && systemctl --user start quizapp
+sudo loginctl enable-linger "$USER"   # keep it running when logged out
+tailscale funnel --bg 4359
+```
+
+The `[Install]` section starts it at boot; Quadlet units are not `enable`d. Logs: `journalctl --user -u quizapp -f`. Health: `podman healthcheck run quizapp`.
+
+To update: `podman build -t quizapp . && systemctl --user restart quizapp`. Migrations in `.srs/` are applied at start.
+
+To back up: stop the service, then `mkdir -p backups && podman volume export quizapp-data -o backups/quizapp-$(date +%F).tar`, then start it again.
+
 ## Vercel
 
 Vercel builds pick the Vercel adapter (Bun runtime); local builds use the standalone Node adapter (`bun run build && bun run start`).

@@ -1,0 +1,21 @@
+# Podman Quadlet: runs the quizapp image as the `quizapp` user service.
+# Install (see README, "Podman"):
+#   cp deploy/quizapp.container ~/.config/containers/systemd/ && systemctl --user daemon-reload
+# Use this or deploy/quizapp.service, not both: each becomes quizapp.service.
+[Unit]
+Description=techstudy quiz app (Podman, local SQLite)
+
+[Container]
+Image=localhost/quizapp:latest
+ContainerName=quizapp
+# Loopback only: Tailscale Funnel on the host is the sole way in.
+PublishPort=127.0.0.1:4359:4359
+Volume=quizapp-data:/data
+# Change if the checkout lives elsewhere.
+EnvironmentFile=%h/quizz-app/.env
+
+[Service]
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
