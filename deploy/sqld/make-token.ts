@@ -1,7 +1,6 @@
 // Makes an Ed25519 key pair for sqld: writes the public key to the path given
 // (sqld checks tokens with it) and prints a read-write token for SRS_DATABASE_TOKEN.
 // The private key is not kept; run this again to replace both.
-//   bun deploy/make-sqld-token.ts ~/.config/sqld/sqld.pub.pem > ~/.config/sqld/token
 import { generateKeyPairSync, sign } from "node:crypto"
 import { writeFileSync } from "node:fs"
 
@@ -12,7 +11,7 @@ function b64url(data: Buffer | string): string {
 
 function main(pubPath: string | undefined): void {
   // Purpose: write the public key and print a token signed by its private key
-  if (!pubPath) throw new Error("usage: bun deploy/make-sqld-token.ts <public-key.pem>")
+  if (!pubPath) throw new Error("usage: bun make-token.ts <public-key.pem>")
   const { publicKey, privateKey } = generateKeyPairSync("ed25519")
   writeFileSync(pubPath, publicKey.export({ type: "spki", format: "pem" }))
   const head = b64url(JSON.stringify({ alg: "EdDSA", typ: "JWT" }))

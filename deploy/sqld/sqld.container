@@ -1,19 +1,14 @@
-# Podman Quadlet: the site's database (sqld, Turso's server) as the `sqld` user service.
-# Installed by deploy/setup-sqld.sh. Tailscale Funnel publishes it for Vercel.
+# The site's database: sqld (Turso's server), checking tokens with the key from setup.
 [Unit]
 Description=sqld database for techstudy
 
 [Container]
 Image=ghcr.io/tursodatabase/libsql-server:latest
 ContainerName=sqld
-# Loopback only: Funnel is the sole way in.
-PublishPort=127.0.0.1:8080:8080
+Pod=sqld.pod
 Volume=sqld-data:/var/lib/sqld
 Volume=%h/.config/sqld/sqld.pub.pem:/etc/sqld/key.pem:ro,Z
 Environment=SQLD_AUTH_JWT_KEY_FILE=/etc/sqld/key.pem
 
 [Service]
 Restart=always
-
-[Install]
-WantedBy=default.target
