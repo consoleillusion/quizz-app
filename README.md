@@ -123,6 +123,14 @@ To update: `podman build -t quizapp . && systemctl --user restart quizapp`. Migr
 
 To back up: stop the service, then `mkdir -p backups && podman volume export quizapp-data -o backups/quizapp-$(date +%F).tar`, then start it again.
 
+## Site on Vercel, database on this machine
+
+The site stays on Vercel; its database runs here as sqld (Turso's server) in Podman, published with Tailscale Funnel.
+Run `deploy/setup-sqld.sh` once (it asks before taking the site down), then push to redeploy. It copies the data off
+Turso and checks every table's row count, starts the `sqld` user service from `deploy/sqld.container`, runs
+`tailscale funnel --bg 8080`, and sets `SRS_DATABASE_URL` and `SRS_DATABASE_TOKEN` in Vercel. The key and token
+are kept in `~/.config/sqld/`. `vercel.json` runs the functions in Sydney, near the database.
+
 ## Vercel
 
 Vercel builds pick the Vercel adapter (Bun runtime); local builds use the standalone Node adapter (`bun run build && bun run start`).
