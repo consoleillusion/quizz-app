@@ -1,6 +1,6 @@
 # Exam practice site
 
-Astro + Svelte practice site for Cisco and other certification exams, served at techstudy.app. Questions, tags, accounts and answers live in SRS (the Standard Resource Server, `srs` package), mounted at `/api`. Runs on Bun; deployed on Vercel with a Turso database.
+Astro + Svelte practice site for Cisco and other certification exams, served at techstudy.app. Questions, tags, accounts and answers live in SRS (the Standard Resource Server, `srs` package), mounted at `/api`. Runs on Bun; self-hosted on a local SQLite file behind Tailscale Funnel (see Self-hosting), or on Vercel with a Turso database.
 
 ## Routes
 
@@ -44,6 +44,44 @@ bun run to-srs --from .db --server http://localhost:4321/api --username <you> --
 Tags and questions keep their ids; the account you name owns them (it is registered if it doesn't exist). Rows already in SRS are skipped, so the script can be run again. The dev server holds a lock on `.db`, so pass a copy (`cp .db /tmp/old.db`) while it runs. Locally, `SRS_RATE_LIMIT_PER_MINUTE=0` in `.env` makes the copy faster.
 
 The question authoring scripts (`scripts/import-questions.ts`, `retag-overlaps.ts`, `clean-cross-tags.ts`) write to `.db`; run `to-srs` afterwards to add the new questions to SRS.
+
+## Self-hosting (local SQLite + Tailscale Funnel)
+
+The standalone Node build serves the site and SRS from one process on a local SQLite file; `tailscale funnel` publishes it at `https://<machine>.<tailnet>.ts.net`.
+
+1. Build: `bun install && bun run build`.
+2. `.env` in the checkout (Bun reads it at start):
+
+   | Variable | Value |
+   |---|---|
+   | `SRS_DATABASE_URL`, `SRS_DATABASE_TOKEN` | unset, so the local file is used |
+   | `SRS_DB_PATH` | the database file (default `srs.db` in the checkout); migrations are applied to it at start |
+   | `OPAQUE_SERVER_SETUP` | the same value as the Turso/Vercel deployment, or existing accounts can't log in |
+   | `SRS_TRUSTED_PROXY_HOPS` | `1`, so the rate limit counts each visitor by the address Funnel forwards |
+
+3. Move the data off Turso (optional; skip for a fresh site). With the old site stopped or idle, so no answers are missed:
+
+   ```sh
+   turso db export techstudy-srs --output-file srs.db
+   # or: turso db shell techstudy-srs .dump | sqlite3 srs.db
+   ```
+
+4. Run it as the `quizapp` user service. `deploy/quizapp.service` binds to `127.0.0.1:4359` only, so Funnel is the only way in and forwarded addresses can't be spoofed:
+
+   ```sh
+   mkdir -p ~/.config/systemd/user && cp deploy/quizapp.service ~/.config/systemd/user/
+   systemctl --user daemon-reload && systemctl --user enable --now quizapp
+   sudo loginctl enable-linger "$USER"   # keep it running when logged out
+   ```
+
+5. Publish it (Funnel must be allowed for the machine in the tailnet policy; `--bg` keeps it across restarts):
+
+   ```sh
+   tailscale funnel --bg 4359
+   tailscale funnel status
+   ```
+
+After a pull: `bun install && bun run build && systemctl --user restart quizapp`. Back up with the service stopped: `DB_PATH=srs.db bunx srs backup backups/srs-$(date +%F).db` (`srs backup` reads `DB_PATH`, not `SRS_DB_PATH`).
 
 ## Vercel
 
