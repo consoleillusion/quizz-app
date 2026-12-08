@@ -12,7 +12,7 @@ REPO="$(cd "$DIR/../.." && pwd)"
 CONF="$HOME/.config/sqld"
 QUADLET="$HOME/.config/containers/systemd"
 TOOLS=localhost/sqld-tools
-TURSO_DB="${TURSO_DB:-techstudy-srs}"
+TURSO_DB="${TURSO_DB:-techstudy-live}"
 TS_SOCKET=/tmp/tailscaled.sock
 
 step() {
@@ -48,7 +48,8 @@ check_host() {
   local major
   major=$(podman version --format '{{.Client.Version}}' | cut -d. -f1)
   [ "$major" -ge 5 ] || die "Podman 5 or later is needed for Quadlet pods"
-  [ -f "$REPO/.vercel/project.json" ] || die "the repo is not linked to Vercel (.vercel/project.json is missing)"
+  #[ -f "$REPO/.vercel/project.json" ] || die "the repo is not linked to Vercel (.vercel/project.json is missing)"
+  [ -f "$REPO/.vercel/repo.json" ] || die "the repo is not linked to Vercel (.vercel/project.json is missing)"
 }
 
 secrets() {
@@ -127,7 +128,8 @@ funnel_url() {
 point_vercel() {
   # Purpose: set Vercel's production database address and token
   step "Vercel settings"
-  tools -e DB_URL="$URL" -v "$REPO/.vercel:/repo/.vercel:z" -w /repo "$TOOLS" bash -c '
+  #tools -e DB_URL="$URL" -v "$REPO/.vercel:/repo/.vercel:z" -w /repo "$TOOLS" bash -c '
+  tools -e DB_URL="$URL" -v "$REPO:/repo:z" -w /repo "$TOOLS" bash -c '
     for n in SRS_DATABASE_URL SRS_DATABASE_TOKEN; do
       vercel env rm "$n" production --yes --token "$VERCEL_TOKEN" > /dev/null 2>&1 || true
     done

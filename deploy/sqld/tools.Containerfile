@@ -2,7 +2,7 @@
 # Used only during setup; nothing from this image runs afterwards.
 FROM oven/bun:1
 RUN apt-get update \
- && apt-get install -y --no-install-recommends curl ca-certificates \
+ && apt-get install -y --no-install-recommends curl ca-certificates xz-utils \
  && rm -rf /var/lib/apt/lists/* \
  && curl -sSfL https://get.tur.so/install.sh | bash \
  && bun add -g vercel

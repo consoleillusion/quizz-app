@@ -10,3 +10,5 @@ dist/
 #.env, using git-crypt instead of ignoring
 *.swp
 backups/
+.vercel
+.env*

@@ -31,7 +31,7 @@ count() {
 }
 
 wait_ready
-turso db tokens invalidate "$TURSO_DB"
+echo y | turso db tokens invalidate "$TURSO_DB"
 turso db shell "$TURSO_DB" .dump > /out/turso-dump.sql
 turso db shell "$LOCAL" < /out/turso-dump.sql
 bad=0
