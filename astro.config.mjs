@@ -8,8 +8,6 @@ import vercel from "@astrojs/vercel"
 
 // .env isn't in process.env when Astro runs under Node, so read it explicitly.
 const env = loadEnv(process.env.NODE_ENV ?? "development", process.cwd(), "")
-// Server secrets are read from process.env at run time (never inlined into the build); `bun run start` loads .env itself.
-process.env.OPAQUE_SERVER_SETUP ??= env.OPAQUE_SERVER_SETUP
 
 // wacss ships its sources and generates its stylesheet (`bun run wacss`) inside its own folder; these aliases give
 // them the import paths of its documentation: wacss/components/<Name>/<Name>.<ext> and wacss/wacss.css.

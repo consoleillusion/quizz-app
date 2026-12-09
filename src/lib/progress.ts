@@ -4,7 +4,7 @@
 //   current     the latest answer to each question in each quiz, per user (the quiz player's state;
 //               Restart clears it). Key [user_id, quiz_id, question_id].
 //   answer_log  every answer ever given, append-only, per user (the dashboard). Never cleared by Restart.
-// When signed in, records sync to the account's answers in SRS (/api/answer, see account.ts).
+// When signed in, records sync to the account's answers in SRS (/answer, see account.ts).
 // Falls back to in-memory storage when IndexedDB is unavailable.
 import { ResourceServerError } from "srs/client"
 import { api, signedInUserId } from "./account.ts"

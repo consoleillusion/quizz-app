@@ -1,12 +1,13 @@
 /**
  * The browser's account: sign-up, log-in and log-out through the site's SRS
- * server at /api. OPAQUE runs here, so the password never leaves the
+ * server at PUBLIC_SRS_URL (src/lib/srs.ts). OPAQUE runs here, so the password never leaves the
  * browser; the session is kept in localStorage and every API request carries
  * it as a bearer token.
  *
  * @module
  */
 import { browserStorage, createResourceServerClient, ResourceServerError } from "srs/client"
+import { SRS_URL } from "./srs.ts"
 
 /** Where the signed-in username is kept: the session holds only the user id. */
 const USERNAME_KEY = "techstudy.username"
@@ -14,7 +15,7 @@ const USERNAME_KEY = "techstudy.username"
 /** The client for the site's API, created on first use. */
 let client: ReturnType<typeof createResourceServerClient> | undefined
 export const api = () =>
-  (client ??= createResourceServerClient({ baseUrl: `${location.origin}/api`, storage: browserStorage() }))
+  (client ??= createResourceServerClient({ baseUrl: SRS_URL, storage: browserStorage() }))
 
 /** The signed-in account's id, or null when signed out or the session has expired. */
 export const signedInUserId = () => {

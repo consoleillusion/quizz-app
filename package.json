@@ -21,7 +21,7 @@
     "lint": "bunx biome check --write",
     "commit": "git commit -m",
     "srs:init": "bunx srs init srs/schema",
-    "srs:migrate": "bunx srs migrate",
+    "srs:serve": "bunx srs serve",
     "to-srs": "bun scripts/to-srs.ts",
     "publish-db": "bun scripts/publish-db.ts"
   },
