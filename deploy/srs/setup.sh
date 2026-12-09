@@ -34,6 +34,7 @@ ask_secret() {
   grep -Eq "^$name=.+" "$file" 2> /dev/null && return
   [ -f "$file" ] && sed -i "/^$name=/d" "$file"
   read -r -s -p "$name ($hint): " value; echo
+  value="${value#"$name="}"
   [ -n "$value" ] || die "$name is needed"
   printf '%s=%s\n' "$name" "$value" >> "$file"
   chmod 600 "$file"
@@ -50,9 +51,10 @@ normalise_opaque() {
   # Purpose: put OPAQUE_SERVER_SETUP in the form the server reads (base64url, no '=' padding), or ask again
   local v d
   v=$(grep -m1 '^OPAQUE_SERVER_SETUP=' "$CONF/srs.env" | cut -d= -f2-)
+  v="${v#OPAQUE_SERVER_SETUP=}"
   if ! [[ "$v" =~ ^[A-Za-z0-9_-]+$ ]]; then
     d=$(printf '%s' "$v" | base64 -d 2> /dev/null | tr -d '\n' || true)
-    if [[ "$d" =~ ^[A-Za-z0-9_-]{100,}$ ]]; then
+    if [[ "$d" =~ ^[A-Za-z0-9_-]{171}$ ]]; then
       echo "note: OPAQUE_SERVER_SETUP was base64-encoded once more (as printed in a build log); using the decoded value"
       v="$d"
     else
@@ -60,10 +62,11 @@ normalise_opaque() {
     fi
   fi
   sed -i '/^OPAQUE_SERVER_SETUP=/d' "$CONF/srs.env"
-  if [[ "$v" =~ ^[A-Za-z0-9_-]{100,}$ ]]; then
+  # A server setup is 128 bytes: 171 base64url characters.
+  if [[ "$v" =~ ^[A-Za-z0-9_-]{171}$ ]]; then
     printf 'OPAQUE_SERVER_SETUP=%s\n' "$v" >> "$CONF/srs.env"
   else
-    echo "OPAQUE_SERVER_SETUP in $CONF/srs.env is not a server setup value."
+    echo "OPAQUE_SERVER_SETUP in $CONF/srs.env is not a server setup value: it is ${#v} characters after clean-up, and one is 171."
     ask_secret OPAQUE_SERVER_SETUP "$CONF/srs.env" "the value the site used; a new one locks every account out"
   fi
 }
