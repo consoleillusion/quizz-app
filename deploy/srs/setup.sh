@@ -52,8 +52,12 @@ normalise_opaque() {
   local v d
   v=$(grep -m1 '^OPAQUE_SERVER_SETUP=' "$CONF/srs.env" | cut -d= -f2-)
   v="${v#OPAQUE_SERVER_SETUP=}"
-  if ! [[ "$v" =~ ^[A-Za-z0-9_-]+$ ]]; then
-    d=$(printf '%s' "$v" | base64 -d 2> /dev/null | tr -d '\n' || true)
+  if ! [[ "$v" =~ ^[A-Za-z0-9_-]{171}$ ]]; then
+    # A value base64-encoded once more (as a build log prints it) decodes to the real one, padded or not.
+    local p
+    p=$(printf '%s' "$v" | tr -d '=[:space:]' | tr -- '-_' '+/')
+    while [ $(( ${#p} % 4 )) -ne 0 ]; do p="$p="; done
+    d=$(printf '%s' "$p" | base64 -d 2> /dev/null | tr -d '\r\n' || true)
     if [[ "$d" =~ ^[A-Za-z0-9_-]{171}$ ]]; then
       echo "note: OPAQUE_SERVER_SETUP was base64-encoded once more (as printed in a build log); using the decoded value"
       v="$d"
