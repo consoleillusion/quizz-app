@@ -1,0 +1,44 @@
+diff --git a/deploy/srs/setup.sh b/deploy/srs/setup.sh
+index 11f7355..c8885ea 100755
+--- a/deploy/srs/setup.sh
++++ b/deploy/srs/setup.sh
+@@ -119,19 +119,35 @@ copy_data() {
+   systemctl --user daemon-reload
+ }
+ 
++own_volumes() {
++  # Purpose: give the server's user (10001 in the srs image) its data and backup folders, which it must write to
++  podman run --rm -v srs-data:/data -v srs-backups:/backups "$TOOLS" chown -R 10001:10001 /data /backups
++}
++
++show_logs() {
++  # Purpose: print what the pod's services and the server say, for a failed start
++  echo; echo "---- systemctl --user status srs-pod srs srs-tailscale"
++  systemctl --user status srs-pod srs srs-tailscale --no-pager -n 0 2>&1 || true
++  echo; echo "---- podman logs --tail 40 srs"
++  podman logs --tail 40 srs 2>&1 || true
++}
++
+ start_pod() {
+   # Purpose: install the Quadlet pod, start it now and at boot, and wait for the server to answer
+   step "Start the pod"
+   mkdir -p "$QUADLET"
+   cp "$DIR/srs.pod" "$DIR/srs.container" "$DIR/srs-tailscale.container" "$QUADLET/"
+   systemctl --user daemon-reload
+-  systemctl --user restart srs-pod
+-  loginctl enable-linger "$USER" 2> /dev/null || sudo loginctl enable-linger "$USER"
++  systemctl --user stop srs-pod 2> /dev/null || true
++  own_volumes
++  timeout 180 systemctl --user start srs-pod || { show_logs; die "the pod did not start within 3 minutes"; }
++  loginctl enable-linger "$USER" 2> /dev/null || echo "note: to keep the pod running when you log out, run: sudo loginctl enable-linger $USER"
+   for _ in $(seq 60); do
+-    podman exec srs /srs health > /dev/null 2>&1 && return
++    timeout 10 podman exec srs /srs health > /dev/null 2>&1 && return
+     sleep 2
+   done
+-  die "the SRS server did not start; see: podman logs srs"
++  show_logs
++  die "the SRS server did not answer within 2 minutes; the output above says why"
+ }
+ 
+ funnel_url() {

@@ -1,0 +1,36 @@
+diff --git a/deploy/srs/setup.sh b/deploy/srs/setup.sh
+index 36ba15c..79264b0 100755
+--- a/deploy/srs/setup.sh
++++ b/deploy/srs/setup.sh
+@@ -39,6 +39,13 @@ ask_secret() {
+   chmod 600 "$file"
+ }
+ 
++ensure_setting() {
++  # Purpose: add NAME=value ($1, $2) to srs.env unless it already has a non-empty value for NAME
++  grep -Eq "^$1=.+" "$CONF/srs.env" && return
++  sed -i "/^$1=/d" "$CONF/srs.env"
++  printf '%s=%s\n' "$1" "$2" >> "$CONF/srs.env"
++}
++
+ tools() {
+   # Purpose: run a command in the tools container with the setup secrets and this folder at /w
+   podman run --rm --env-file "$CONF/setup.env" -v "$DIR:/w:ro,z" "$@"
+@@ -59,11 +66,12 @@ settings() {
+   mkdir -p "$CONF"
+   [ -f "$CONF/setup.env" ] || grep -sh '^VERCEL_TOKEN=' "$OLD/setup.env" > "$CONF/setup.env" || true
+   [ -f "$CONF/tailscale.env" ] || cp "$OLD/tailscale.env" "$CONF/tailscale.env" 2> /dev/null || true
+-  if [ ! -f "$CONF/srs.env" ]; then
+-    grep -sh '^OPAQUE_SERVER_SETUP=' "$REPO/.env" > "$CONF/srs.env" || true
+-    printf '%s\n' SRS_TRANSPORT=bearer "SRS_CORS_ORIGINS=$SITE_ORIGIN" SRS_TRUSTED_PROXY_HOPS=1 >> "$CONF/srs.env"
+-  fi
+-  touch "$CONF/setup.env" "$CONF/tailscale.env"
++  [ -f "$CONF/srs.env" ] || grep -sh '^OPAQUE_SERVER_SETUP=' "$REPO/.env" > "$CONF/srs.env" || true
++  touch "$CONF/srs.env" "$CONF/setup.env" "$CONF/tailscale.env"
++  # The server's other settings, added to srs.env when missing; a value already there is kept.
++  ensure_setting SRS_TRANSPORT bearer
++  ensure_setting SRS_CORS_ORIGINS "$SITE_ORIGIN"
++  ensure_setting SRS_TRUSTED_PROXY_HOPS 1
+   chmod 600 "$CONF/setup.env" "$CONF/tailscale.env" "$CONF/srs.env"
+   # Podman reads env files literally, so quotes around a value would become part of it.
+   sed -i -E "s/^([A-Z_]+)=[\"'](.*)[\"']\$/\\1=\\2/" "$CONF/srs.env" "$CONF/setup.env" "$CONF/tailscale.env"

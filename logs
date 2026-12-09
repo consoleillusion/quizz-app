@@ -1,0 +1,57 @@
+ ./deploy/srs/setup.sh
+
+== Settings
+
+== Images
+[1/2] STEP 1/6: FROM docker.io/library/rust:1 AS build
+[1/2] STEP 2/6: ARG SRS_REF=e9949c267c21283bcf08a1274012fb88cd9956ca
+--> Using cache 5b2bf7d835603992da2477714fcf9adf61e20844dc10614316d3e1e1587de94d
+--> 5b2bf7d83560
+[1/2] STEP 3/6: RUN apt-get update  && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 install -y --no-install-recommends musl-tools  && rm -rf /var/lib/apt/lists/*  && rustup target add x86_64-unknown-linux-musl
+--> Using cache 2da16df26e500c1424bf6bc87552b219e4dff63a44f130abddf91ab821d69d33
+--> 2da16df26e50
+[1/2] STEP 4/6: WORKDIR /src
+--> Using cache 395793231d14e6ac1308cdd51ab0666fc402d526d862b9145fe959aa4987c24d
+--> 395793231d14
+[1/2] STEP 5/6: RUN git init -q  && git fetch -q --depth 1 https://github.com/consoleillusion/srs "$SRS_REF"  && git checkout -q FETCH_HEAD
+--> Using cache 3e692243c3f400788694dae751a3a3368021b06daa9f12068975acd3b661da71
+--> 3e692243c3f4
+[1/2] STEP 6/6: RUN CC_x86_64_unknown_linux_musl=musl-gcc cargo build --release -p srs-server --target x86_64-unknown-linux-musl  && mkdir -p /out/data /out/backups /out/tmp  && cp target/x86_64-unknown-linux-musl/release/srs /out/srs
+--> Using cache 889236c5f9b947ab420cd258aec223e926625db3f26a0ca12b6b8790e0ad4ea8
+--> 889236c5f9b9
+[2/2] STEP 1/10: FROM scratch
+[2/2] STEP 2/10: COPY --from=build --chown=10001:10001 /out/ /
+--> Using cache 614e3f1838b2aed43f81036ae2fcd6baaa9d96d836d25551348dbc398bcac34a
+--> 614e3f1838b2
+[2/2] STEP 3/10: ENV SRS_IN_CONTAINER=1     TMPDIR=/tmp     DB_PATH=/data/srs.db     SRS_BACKUP_DIR=/backups     PORT=5734
+--> Using cache e455f8d41c8c08743aff141ccd62bf1af05db8668bb07be323921e724b500633
+--> e455f8d41c8c
+[2/2] STEP 4/10: USER 10001:10001
+--> Using cache a7aad7882fa5773f2c3a175021787d30a02cfd4d1d06c5a0250fe9b7d3cdeeda
+--> a7aad7882fa5
+[2/2] STEP 5/10: WORKDIR /project
+--> Using cache 3ba6d9e6c134c08767af5387a39b9c6ac900f92ad24caed2affd2e82c91d5c71
+--> 3ba6d9e6c134
+[2/2] STEP 6/10: VOLUME ["/data", "/backups"]
+--> Using cache 118be0dc56c5d90255d009bdce16fff241041f835077b4323f432b361258f8dc
+--> 118be0dc56c5
+[2/2] STEP 7/10: EXPOSE 5734
+--> Using cache bc36b6fed1118178109415669cb992f7b5f6a1207f7a36352f736a82fd6444a7
+--> bc36b6fed111
+[2/2] STEP 8/10: HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/srs", "health"]
+--> Using cache 742250e97d779edcce1ec0b902d60ff1f3ae7ecceabcadbe8bcaf7a8f41b2170
+--> 742250e97d77
+[2/2] STEP 9/10: ENTRYPOINT ["/srs"]
+--> Using cache 5d365bf8a3d1f228af13eb595c8a79defcfb77995e3f45517bf8fda55601a3c5
+--> 5d365bf8a3d1
+[2/2] STEP 10/10: CMD ["serve"]
+--> Using cache 8afd547d04ba6115317c1adcfda67c4a06cb1f27cfffaf47eabb13a44ae888d5
+[2/2] COMMIT localhost/srs
+--> 8afd547d04ba
+Successfully tagged localhost/srs:latest
+8afd547d04ba6115317c1adcfda67c4a06cb1f27cfffaf47eabb13a44ae888d5
+
+== Check the server starts
+---- the server's output
+opaque protocol error at "deserialize serverSetup"; SerializationError
+error: the server does not start with these settings (see above); nothing was stopped or changed. Settings: /mnt/marduck/.config/srs/srs.env

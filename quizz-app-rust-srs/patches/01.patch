@@ -1,0 +1,244 @@
+diff --git a/README.md b/README.md
+index ec72cac..50442ed 100755
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+ # Exam practice site
+ 
+-Astro + Svelte practice site for Cisco and other certification exams, served at techstudy.app. Questions, tags, accounts and answers live in SRS (the Standard Resource Server, `srs` package), mounted at `/api`. Runs on Bun; self-hosted on a local SQLite file behind Tailscale Funnel (see Self-hosting), or on Vercel with a Turso database.
++Astro + Svelte practice site for Cisco and other certification exams, served at techstudy.app. Questions, tags, accounts and answers live in SRS (the Standard Resource Server): the Rust `srs` program, run on its own and reached at `PUBLIC_SRS_URL` (see SRS server). The site runs on Bun, on Vercel.
+ 
+ ## Routes
+ 
+@@ -11,9 +11,8 @@ Astro + Svelte practice site for Cisco and other certification exams, served at
+ | `/exam/<name>/questions` | JSON: `{questions: [[id, domain position], ...]}`; with `filter[id]=a,b,…` (at most 20), those questions rendered for the player |
+ | `/dashboard` | progress over time, drawn in the browser from the visitor's answers |
+ | `/session`, `/user` | log in and out, sign up |
+-| `/api/...` | the SRS JSON:API: `tag`, `question`, `answer`, accounts and sessions |
+ 
+-Page reads go to SRS in-process (`src/lib/srs.ts`); the browser talks to `/api` with the SRS client (`src/lib/account.ts`). OPAQUE runs in the browser, so passwords never reach the server; the session is a bearer token in localStorage. Answers are kept in the browser (IndexedDB) and, when signed in, synced to the account's `answer` rows (`src/lib/progress.ts`). Answers given before signing up move into the new account.
++Pages read SRS's JSON:API (`tag`, `question`, `answer`, accounts and sessions) at `PUBLIC_SRS_URL` (`src/lib/srs.ts`); the browser talks to the same address with the SRS client (`src/lib/account.ts`). OPAQUE runs in the browser, so passwords never reach the server; the session is a bearer token in localStorage. Answers are kept in the browser (IndexedDB) and, when signed in, synced to the account's `answer` rows (`src/lib/progress.ts`). Answers given before signing up move into the new account.
+ 
+ ## Data model
+ 
+@@ -30,15 +29,24 @@ One table with a typed `body` keeps every read indexed: an exam page reads the q
+ ```sh
+ bun install
+ bun run srs:init     # prints OPAQUE_SERVER_SETUP: put it in .env
+-bun run dev
++bun run srs:serve    # an SRS server on http://localhost:5734, on the local file srs.db
++bun run dev          # in another terminal
+ ```
+ 
+-Without `SRS_DATABASE_URL` the site uses the local SQLite file `srs.db` (set `SRS_DB_PATH` to change it) and applies `.srs/migrations` on first use.
++`.env` for local development:
++
++```sh
++OPAQUE_SERVER_SETUP=...                      # from srs:init
++SRS_TRANSPORT=bearer
++DB_PATH=srs.db
++SRS_CORS_ORIGINS=http://localhost:4321
++PUBLIC_SRS_URL=http://localhost:5734
++```
+ 
+ Copy the question bank from the authoring database (`.db`) into SRS with the site running:
+ 
+ ```sh
+-bun run to-srs --from .db --server http://localhost:4321/api --username <you> --password '<password>' [--answers-of <old username>]
++bun run to-srs --from .db --server http://localhost:5734 --username <you> --password '<password>' [--answers-of <old username>]
+ ```
+ 
+ Tags and questions keep their ids; the account you name owns them (it is registered if it doesn't exist). Rows already in SRS are skipped, so the script can be run again. The dev server holds a lock on `.db`, so pass a copy (`cp .db /tmp/old.db`) while it runs. Locally, `SRS_RATE_LIMIT_PER_MINUTE=0` in `.env` makes the copy faster.
+@@ -137,25 +145,4 @@ auth key, asks before taking the site down, copies the data off Turso (checking
+ 
+ Vercel builds pick the Vercel adapter (Bun runtime); local builds use the standalone Node adapter (`bun run build && bun run start`).
+ 
+-Set these in the Vercel project:
+-
+-| Variable | Value |
+-|---|---|
+-| `SRS_DATABASE_URL` | the Turso database URL (`turso db show <db> --url`) |
+-| `SRS_DATABASE_TOKEN` | a token for it (`turso db tokens create <db>`) |
+-| `OPAQUE_SERVER_SETUP` | the value `srs:init` printed; keep it, or every account stops working |
+-| `SRS_TRUSTED_PROXY_HOPS` | `1`, so the rate limit counts each visitor by the address Vercel forwards |
+-
+-Before the first deploy, and after every schema change, apply the migrations to the remote database from your machine with the same two database variables set:
+-
+-```sh
+-SRS_DATABASE_URL=... SRS_DATABASE_TOKEN=... bun run srs:migrate
+-```
+-
+-To publish the question bank, build the database here and upload it:
+-
+-```sh
+-bun run publish-db --username <you> --password '<password>' [--answers-of <old username>] --upload
+-```
+-
+-It builds `techstudy-srs.db` from `.db` with SRS running in-process, stops if any row fails, prepares the file for `turso db import`, then (after you type the database name to confirm) replaces the Turso database `techstudy-srs` and prints the URL and a new token for Vercel. Without `--upload` it only builds the file. `OPAQUE_SERVER_SETUP` in `.env` must be Vercel's value, since the account is created here.
++Set `PUBLIC_SRS_URL` in the Vercel project to the SRS server's address (`deploy/srs/setup.sh` sets it). It is read at build time, so redeploy after changing it.
+diff --git a/astro.config.mjs b/astro.config.mjs
+index ec92db5..bf15fae 100755
+--- a/astro.config.mjs
++++ b/astro.config.mjs
+@@ -8,8 +8,6 @@ import vercel from "@astrojs/vercel"
+ 
+ // .env isn't in process.env when Astro runs under Node, so read it explicitly.
+ const env = loadEnv(process.env.NODE_ENV ?? "development", process.cwd(), "")
+-// Server secrets are read from process.env at run time (never inlined into the build); `bun run start` loads .env itself.
+-process.env.OPAQUE_SERVER_SETUP ??= env.OPAQUE_SERVER_SETUP
+ 
+ // wacss ships its sources and generates its stylesheet (`bun run wacss`) inside its own folder; these aliases give
+ // them the import paths of its documentation: wacss/components/<Name>/<Name>.<ext> and wacss/wacss.css.
+diff --git a/package.json b/package.json
+index b90448f..8c1b8d6 100755
+--- a/package.json
++++ b/package.json
+@@ -21,7 +21,7 @@
+     "lint": "bunx biome check --write",
+     "commit": "git commit -m",
+     "srs:init": "bunx srs init srs/schema",
+-    "srs:migrate": "bunx srs migrate",
++    "srs:serve": "bunx srs serve",
+     "to-srs": "bun scripts/to-srs.ts",
+     "publish-db": "bun scripts/publish-db.ts"
+   },
+diff --git a/src/lib/account.ts b/src/lib/account.ts
+index 7305260..69fa7ed 100644
+--- a/src/lib/account.ts
++++ b/src/lib/account.ts
+@@ -1,12 +1,13 @@
+ /**
+  * The browser's account: sign-up, log-in and log-out through the site's SRS
+- * server at /api. OPAQUE runs here, so the password never leaves the
++ * server at PUBLIC_SRS_URL (src/lib/srs.ts). OPAQUE runs here, so the password never leaves the
+  * browser; the session is kept in localStorage and every API request carries
+  * it as a bearer token.
+  *
+  * @module
+  */
+ import { browserStorage, createResourceServerClient, ResourceServerError } from "srs/client"
++import { SRS_URL } from "./srs.ts"
+ 
+ /** Where the signed-in username is kept: the session holds only the user id. */
+ const USERNAME_KEY = "techstudy.username"
+@@ -14,7 +15,7 @@ const USERNAME_KEY = "techstudy.username"
+ /** The client for the site's API, created on first use. */
+ let client: ReturnType<typeof createResourceServerClient> | undefined
+ export const api = () =>
+-  (client ??= createResourceServerClient({ baseUrl: `${location.origin}/api`, storage: browserStorage() }))
++  (client ??= createResourceServerClient({ baseUrl: SRS_URL, storage: browserStorage() }))
+ 
+ /** The signed-in account's id, or null when signed out or the session has expired. */
+ export const signedInUserId = () => {
+diff --git a/src/lib/progress.ts b/src/lib/progress.ts
+index 24db1b4..2a71df7 100755
+--- a/src/lib/progress.ts
++++ b/src/lib/progress.ts
+@@ -4,7 +4,7 @@
+ //   current     the latest answer to each question in each quiz, per user (the quiz player's state;
+ //               Restart clears it). Key [user_id, quiz_id, question_id].
+ //   answer_log  every answer ever given, append-only, per user (the dashboard). Never cleared by Restart.
+-// When signed in, records sync to the account's answers in SRS (/api/answer, see account.ts).
++// When signed in, records sync to the account's answers in SRS (/answer, see account.ts).
+ // Falls back to in-memory storage when IndexedDB is unavailable.
+ import { ResourceServerError } from "srs/client"
+ import { api, signedInUserId } from "./account.ts"
+diff --git a/src/lib/srs.ts b/src/lib/srs.ts
+index 3f25af8..785f44e 100644
+--- a/src/lib/srs.ts
++++ b/src/lib/srs.ts
+@@ -1,42 +1,13 @@
+ /**
+- * The site's SRS server, mounted at `/api` (src/pages/api/[...path].ts) and
+- * read in-process by server-rendered pages. Server-only.
+- *
+- * With `SRS_DATABASE_URL` set (Vercel) it uses the remote Turso database;
+- * apply migrations first with `bunx srs migrate`. Otherwise it opens the
+- * local file `SRS_DB_PATH` (default `srs.db`) and brings it up to date from
+- * `.srs/migrations` on first use.
++ * The site's SRS server: the `srs` program, run on its own (deploy/srs) and
++ * reached over HTTPS at `PUBLIC_SRS_URL`. Server-rendered pages read it here
++ * as an anonymous visitor; the browser talks to it directly (src/lib/account.ts).
+  *
+  * @module
+  */
+-import { applyMigrations, createServerApp, openDatabase } from "srs"
+-import { createHandler } from "srs/serverless"
+-import schemas from "../../.srs/schemas.json"
+-
+-/** Where the API is mounted. */
+-export const API_BASE = "/api"
+-
+-type Handler = (request: Request) => Promise<Response> | Response
+-
+-const build = async (): Promise<Handler> => {
+-  if (process.env.SRS_DATABASE_URL) return createHandler({ schemas, basePath: API_BASE })
+-  // Vercel's filesystem is read-only, so a local database can never work there.
+-  if (process.env.VERCEL)
+-    throw new Error("SRS_DATABASE_URL is not set for this deployment. Add SRS_DATABASE_URL and SRS_DATABASE_TOKEN in Vercel (Settings → Environment Variables) for this environment, then redeploy.")
+-  const db = await openDatabase(process.env.SRS_DB_PATH ?? "srs.db")
+-  await applyMigrations(db, ".srs/migrations")
+-  const app = await createServerApp({ loaded: schemas as never, db, transport: "bearer", basePath: API_BASE })
+-  return (request: Request) => {
+-    const url = new URL(request.url)
+-    url.pathname = url.pathname.slice(API_BASE.length) || "/"
+-    return app.fetch(new Request(url.toString(), request))
+-  }
+-}
+-
+-let handler: Promise<Handler> | undefined
+ 
+-/** The handler for requests under {@link API_BASE}, built once per process. */
+-export const srs = (): Promise<Handler> => (handler ??= build())
++/** The SRS server's address, such as `https://techstudy-api.example.ts.net`, without a trailing slash. */
++export const SRS_URL = String(import.meta.env.PUBLIC_SRS_URL ?? "").replace(/\/+$/, "")
+ 
+ /** An error the API answered with, carrying its status and first error detail. */
+ export class ApiError extends Error {
+@@ -46,19 +17,20 @@ export class ApiError extends Error {
+ }
+ 
+ /**
+- * GET a path of the API in-process, as an anonymous visitor, and return the
+- * JSON:API document.
++ * GET a path of the API as an anonymous visitor, and return the JSON:API
++ * document.
+  *
+- * @param path - The path under the API, such as `/tag?filter[type]=exam`.
+- * @param visitor - The page request, whose client address is passed on so the rate limit counts the visitor rather than the site.
++ * @param path - The path on the server, such as `/tag?filter[type]=exam`.
++ * @param visitor - The page request. Its client address is passed on in `X-Forwarded-For`; the server counts it for
++ *   its rate limit only if it trusts one more proxy hop than Tailscale Funnel (`SRS_TRUSTED_PROXY_HOPS`).
+  */
+ export const api = async <T = any>(path: string, visitor?: Request): Promise<T> => {
++  if (!SRS_URL) throw new Error("PUBLIC_SRS_URL is not set. Set it to the SRS server's address (see README, \"SRS server\").")
+   const forwarded = visitor?.headers.get("x-forwarded-for")
+   const response =
+-    await (await srs())(
+-      new Request(`http://srs.internal${API_BASE}${path}`
+-        , { headers: { accept: "application/vnd.api+json", ...(forwarded ? { "x-forwarded-for": forwarded } : {}) } }))
+-  const body = await response.json()
++    await fetch(`${SRS_URL}${path}`
++      , { headers: { accept: "application/vnd.api+json", ...(forwarded ? { "x-forwarded-for": forwarded } : {}) } })
++  const body = await response.json().catch(() => null)
+   if (!response.ok) throw new ApiError(response.status, body?.errors?.[0]?.detail ?? `The API answered ${response.status}`)
+   return body as T
+ }
+diff --git a/src/pages/api/[...path].ts b/src/pages/api/[...path].ts
+deleted file mode 100644
+index c95b64c..0000000
+--- a/src/pages/api/[...path].ts
++++ /dev/null
+@@ -1,12 +0,0 @@
+-/**
+- * Every request under /api goes to the site's SRS server: accounts, sessions,
+- * questions, tags and answers as JSON:API (see src/lib/srs.ts).
+- *
+- * @module
+- */
+-import type { APIRoute } from "astro"
+-import { srs } from "../../lib/srs.ts"
+-
+-export const prerender = false
+-
+-export const ALL: APIRoute = async ({ request }) => (await srs())(request)
