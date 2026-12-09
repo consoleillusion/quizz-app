@@ -131,15 +131,21 @@ To update: `podman build -t quizapp . && systemctl --user restart quizapp`. Migr
 
 To back up: stop the service, then `mkdir -p backups && podman volume export quizapp-data -o backups/quizapp-$(date +%F).tar`, then start it again.
 
-## Site on Vercel, database on this machine
+## SRS server
 
-The site stays on Vercel; its database runs here in a Podman pod: sqld (Turso's server) plus a Tailscale sidecar that
-publishes it with Funnel as `techstudy-db.<tailnet>.ts.net`. The machine needs only Podman 5+ and systemd.
+The SRS server (the Rust `srs` program) runs on a machine of yours in a Podman pod, with a Tailscale sidecar that
+publishes it with Funnel as `https://techstudy-api.<tailnet>.ts.net`. Its database is the embedded SQLite file in the
+`srs-data` volume. The machine needs only Podman 5+ with Quadlet and systemd.
 
-Run `deploy/sqld/setup.sh` once, then push to redeploy. It asks for a Turso API token, a Vercel token and a Tailscale
-auth key, asks before taking the site down, copies the data off Turso (checking every table's row count), starts the
-`sqld-pod` user service and sets `SRS_DATABASE_URL` and `SRS_DATABASE_TOKEN` in Vercel. Tokens and keys are kept in
-`~/.config/sqld/`. `vercel.json` runs the functions in Sydney, near the database.
+Run `deploy/srs/setup.sh`, then push to redeploy the site. It builds the server from source (`SRS_REF` in
+`deploy/srs/srs.Containerfile`), moves the data and Tailscale identity from the sqld pod if there is one (it asks
+before stopping it, and checks every table's row count), starts the `srs-pod` user service and sets `PUBLIC_SRS_URL` in
+Vercel. Settings and tokens are kept in `~/.config/srs/`: `srs.env` holds `OPAQUE_SERVER_SETUP`, `SRS_TRANSPORT=bearer`,
+`SRS_CORS_ORIGINS` (the site's origin; set `SITE_ORIGIN` for another) and `SRS_TRUSTED_PROXY_HOPS=1`.
+
+After a schema change (`bun run srs:init`, commit `.srs/`), run `deploy/srs/setup.sh` again: it copies the new schema
+files and migrations, and the server applies them when it restarts. It backs itself up daily into the `srs-backups`
+volume. `vercel.json` runs the site's functions in Sydney, near the server.
 
 ## Vercel
 

@@ -1,0 +1,8 @@
+# Podman Quadlet pod: the SRS server and its Tailscale sidecar share one network namespace,
+# so Funnel reaches srs on 127.0.0.1:5734 and no port is opened on the host.
+# Installed by deploy/srs/setup.sh; runs as the user service srs-pod.
+[Pod]
+PodName=srs
+
+[Install]
+WantedBy=default.target

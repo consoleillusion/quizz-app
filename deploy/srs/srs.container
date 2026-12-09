@@ -1,0 +1,16 @@
+# The site's SRS server (Rust), on the embedded SQLite file in the srs-data volume.
+# /project holds the repo's .srs folder and schema files; settings come from ~/.config/srs/srs.env.
+[Unit]
+Description=SRS server for techstudy
+
+[Container]
+Image=localhost/srs:latest
+ContainerName=srs
+Pod=srs.pod
+Volume=srs-data:/data
+Volume=srs-backups:/backups
+Volume=%h/.config/srs/project:/project:ro,z
+EnvironmentFile=%h/.config/srs/srs.env
+
+[Service]
+Restart=always
