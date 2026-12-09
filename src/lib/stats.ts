@@ -44,14 +44,14 @@ export const answersInRange = (
 ) =>
   // Purpose: the answers given between two times (ms), inclusive
   answers.filter(a => {
-    const t = Date.parse(a.answered_at)
+    const t = new Date(a.answered_at).getTime()
     return t >= from && t <= to
   })
 
 export const answerExtent = (answers: AnswerRecord[]) => {
   // Purpose: the time span from the first answer to the last (at least an hour wide), or null when there are none
   if (!answers.length) return null
-  const times = answers.map(a => Date.parse(a.answered_at))
+  const times = answers.map(a => new Date(a.answered_at).getTime())
   const to = Math.max(...times)
   return { from: Math.min(Math.min(...times), to - HOUR), to }
 }
@@ -106,7 +106,7 @@ export const series = (
   const total = starts.map(() => 0),
     right = starts.map(() => 0)
   for (const a of answers) {
-    const i = index.get(bucketStart(Date.parse(a.answered_at), size))
+    const i = index.get(bucketStart(new Date(a.answered_at).getTime(), size))
     if (i === undefined) continue
     total[i]++
     if (a.correct) right[i]++

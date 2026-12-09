@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   answerExtent,
+  answersInRange,
   answersInScope,
   autoBucket,
   bucketStarts,
@@ -91,6 +92,12 @@ describe("time", () => {
     expect(autoBucket({ from: now - 86400000, to: now })).toBe("hour")
     expect(autoBucket({ from: now - 30 * 86400000, to: now })).toBe("day")
     expect(autoBucket({ from: now - 200 * 86400000, to: now })).toBe("week")
+  })
+  test("answers stored with a numeric time (as the SRS server sends it) still count", () => {
+    const iso = at("2026-10-01T10:00:00Z", "q1", "z1", true)
+    const numeric = { ...iso, answered_at: Date.parse(iso.answered_at) as unknown as string }
+    expect(answerExtent([numeric])).toEqual(answerExtent([iso]))
+    expect(answersInRange([numeric], { from: 0, to: Date.now() }).length).toBe(1)
   })
   test("extent runs from the first answer to the last, at least an hour wide", () => {
     expect(answerExtent([])).toBe(null)

@@ -186,7 +186,7 @@ const logKey = (r: { question_id: string; answered_at: string }) =>
 
 const byTime = (a: AnswerRecord, b: AnswerRecord) =>
   // Purpose: order answers oldest first
-  Date.parse(a.answered_at) - Date.parse(b.answered_at)
+  new Date(a.answered_at).getTime() - new Date(b.answered_at).getTime()
 
 export const loadLog = async (): Promise<AnswerRecord[]> => {
   // Purpose: the current user's full answer history, first copying in current answers the log lacks
@@ -247,7 +247,8 @@ const pushAnswers = async (records: AnswerRecord[]) => {
 }
 
 type AnswerResource = {
-  attributes: { answer: any[]; points: number; correct: boolean; answered_at: string }
+  // The server sends date-times as milliseconds since 1970.
+  attributes: { answer: any[]; points: number; correct: boolean; answered_at: number | string }
   relationships: { question: { data: { id: string } | null } }
 }
 
@@ -268,7 +269,7 @@ const remoteAnswers = async (userId: string) => {
           answer: a.attributes.answer,
           points: a.attributes.points,
           correct: a.attributes.correct,
-          answered_at: a.attributes.answered_at,
+          answered_at: new Date(a.attributes.answered_at).toISOString(),
         })
     if (!links?.next) return found
   }
