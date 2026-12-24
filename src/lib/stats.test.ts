@@ -75,13 +75,12 @@ describe("scope", () => {
     expect(answersInScope(answers, "quiz:z2", meta).map(a => a.correct)).toEqual([false, true])
     expect(answersInScope(answers, "all", meta).length).toBe(3)
   })
-  test("options group used tags by type, in natural order, then quizzes", () => {
+  test("options list everything, the exams with questions, then quizzes", () => {
     const groups = Object.fromEntries(
       scopeOptions(meta).map(g => [g.label, g.options.map(o => o.label)])
     )
+    expect(Object.keys(groups)).toEqual(["Everything", "Exams", "Quizzes"])
     expect(groups.Exams).toEqual(["ENAUTO"])
-    expect(groups.Objectives).toEqual(["2.3 RESTCONF", "2.10 Ten"])
-    expect(groups.Topics).toEqual(["netconf"])
     expect(groups.Quizzes).toEqual(["NETCONF", "Practice Quiz 1"])
   })
 })

@@ -2,9 +2,9 @@
 // over time, and the arrays uPlot plots. No DOM or storage access here.
 //
 // A scope is a string: all | tag:<tag id> | quiz:<quiz id>
-import { ascend, filter, groupBy, isNil, map, pipe, sortWith, toPairs, uniq, values } from "ramda"
+import { ascend, map, pipe, sortWith, toPairs, uniq, values } from "ramda"
 import type { AnswerRecord } from "./progress.ts"
-import { label, type Tag, tagTypes } from "./tags.ts"
+import { label, type Tag } from "./tags.ts"
 
 export type QuestionMeta = {
   type: string
@@ -142,39 +142,15 @@ export const summary = (answers: AnswerRecord[], scopeQuestionIds: string[]) => 
   }
 }
 
-const tagOrder = (meta: Meta) =>
-  // Purpose: sort tags by type, then naturally by name (so 2.3 < 2.10 < 3.1)
-  sortWith<[string, Tag]>([
-    ascend(([, t]) => tagTypes.indexOf(t.type as any)),
-    ([, a], [, b]) => a.name.localeCompare(b.name, undefined, { numeric: true }),
-  ])
-
-const typeHeading: Record<string, string> = {
-  exam: "Exams",
-  domain: "Domains",
-  objective: "Objectives",
-  topic: "Topics",
-  generic: "Other tags",
-  vendor: "Vendors",
-}
-
 export const scopeOptions = (meta: Meta) => {
-  // Purpose: the grouped choices for the scope selector: tags in use, grouped by type, then quizzes
+  // Purpose: the grouped choices for the scope selector: everything, each exam with questions, then quizzes
   const used = new Set(uniq(values(meta.questions).flatMap((q: QuestionMeta) => q.tags)))
-  const tags = tagOrder(meta)(filter(([id]) => used.has(id), toPairs(meta.tags)) as [string, Tag][])
-  const byType = groupBy(([, t]: [string, Tag]) => t.type, tags)
+  const exams = toPairs(meta.tags)
+    .filter(([id, t]) => t.type === "exam" && used.has(id))
+    .sort(([, a], [, b]) => a.name.localeCompare(b.name, undefined, { numeric: true }))
   return [
     { label: "Everything", options: [{ value: "all", label: "All answers" }] },
-    ...map(
-      (type: string) => ({
-        label: typeHeading[type],
-        options: map(
-          ([id, t]: [string, Tag]) => ({ value: `tag:${id}`, label: label(t) }),
-          byType[type] ?? []
-        ),
-      }),
-      tagTypes as unknown as string[]
-    ),
+    { label: "Exams", options: map(([id, t]: [string, Tag]) => ({ value: `tag:${id}`, label: label(t) }), exams) },
     {
       label: "Quizzes",
       options: pipe(
@@ -186,5 +162,5 @@ export const scopeOptions = (meta: Meta) => {
         }))
       )(meta.quizzes),
     },
-  ].filter(g => g.options.length && !isNil(g.label))
+  ].filter(g => g.options.length)
 }
