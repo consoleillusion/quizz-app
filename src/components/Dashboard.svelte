@@ -7,6 +7,7 @@ import { MorphIcon } from "morphicons/svelte"
 import { onMount } from "svelte"
 import Slider from "wacss/components/Slider/Slider.svelte"
 import Stat from "wacss/components/Stat/Stat.svelte"
+import TextInput from "wacss/components/TextInput/TextInput.svelte"
 import { signedInUserId } from "../lib/account.ts"
 import { type AnswerRecord, syncLog } from "../lib/progress.ts"
 import {
@@ -36,6 +37,24 @@ const groups = scopeOptions(meta)
 // An old bookmark may name a scope the selector no longer offers, such as a domain; start from everything then.
 const offered = groups.flatMap(g => g.options.map(o => o.value))
 let scope = $state(offered.includes(params.get("scope") ?? "") ? params.get("scope")! : "all")
+// The scope picker is a searchable combobox (a text input with a datalist): typing filters the choices, and the
+// scope changes once the text matches one of them.
+const choices = groups.flatMap(g => g.options.map(o => ({ ...o, group: g.label })))
+const labelOf = (value: string) => choices.find(o => o.value === value)?.label ?? ""
+let query = $state(labelOf(scope))
+function pick() {
+  // Purpose: switch to the scope whose label the search text names exactly (any case)
+  const match = choices.find(o => o.label.toLowerCase() === query.trim().toLowerCase())
+  if (match) scope = match.value
+}
+function settle() {
+  // Purpose: on leaving the search box, show the current scope again if the text names none
+  if (!choices.some(o => o.label.toLowerCase() === query.trim().toLowerCase())) query = labelOf(scope)
+}
+$effect(() => {
+  // Purpose: show the chosen scope's label when the scope changes some other way, such as an exam link
+  query = labelOf(scope)
+})
 let lo = $state(Number(params.get("from")) || 0)
 let hi = $state(Number(params.get("to")) || 0)
 
@@ -114,15 +133,11 @@ onMount(async () => {
 
 <div class="stack">
   <form onsubmit={e => e.preventDefault()}>
-    <label class="cluster">Scope
-      <select bind:value={scope}>
-        {#each groups as group}
-          <optgroup label={group.label}>
-            {#each group.options as o}<option value={o.value}>{o.label}</option>{/each}
-          </optgroup>
-        {/each}
-      </select>
-    </label>
+    <TextInput label="Scope" type="search" list="scope-options" autocomplete="off" placeholder="Type to search exams"
+      bind:value={query} oninput={pick} onchange={pick} onblur={settle} />
+    <datalist id="scope-options">
+      {#each choices as o}<option value={o.label}>{o.group}</option>{/each}
+    </datalist>
   </form>
 
   {#if ready}
