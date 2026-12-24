@@ -40,6 +40,30 @@ const questionIds = async (tagId: string, visitor?: Request) =>
  */
 const questionCount = async (tagId: string, visitor?: Request) => (await questionIds(tagId, visitor)).length
 
+/**
+ * Purpose: map items through an async function with at most `limit` calls in flight, in order. The exam list fired one
+ * request per exam at once, and a burst that size through Tailscale Funnel failed on Vercel and took the home page down.
+ */
+export const mapLimited = async <T, R>(items: T[], limit: number, each: (item: T) => Promise<R>) => {
+  const results: R[] = new Array(items.length)
+  let next = 0
+  const worker = async () => { while (next < items.length) { const i = next++; results[i] = await each(items[i]) } }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return results
+}
+
+/** Purpose: an exam's question count, retried once; null if it still fails, so one bad read doesn't fail the whole list. */
+const countOrNull = async (tagId: string, visitor?: Request) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await questionCount(tagId, visitor)
+    } catch (error) {
+      console.error(`exam list: counting tag ${tagId} failed (attempt ${attempt})`, error)
+      if (attempt === 2) return null
+    }
+  }
+}
+
 /** How long a process keeps the exam list: counting each exam's questions is the slowest read on the site. */
 const LIST_TTL_MS = 5 * 60_000
 let listed: { at: number, exams: Promise<Awaited<ReturnType<typeof countExams>>> } | undefined
@@ -49,7 +73,9 @@ export const listExams = (visitor?: Request) => {
   if (!listed || Date.now() - listed.at > LIST_TTL_MS) {
     const exams = countExams(visitor)
     listed = { at: Date.now(), exams }
-    exams.catch(() => { listed = undefined })
+    // An incomplete list (a count that failed) is served once, not kept for five minutes.
+    exams.then(list => { if (list.some(e => e.question_count === null)) listed = undefined }
+      , error => { console.error("exam list: reading exams failed", error); listed = undefined })
   }
   return listed.exams
 }
@@ -59,17 +85,16 @@ const countExams = async (visitor?: Request) => {
     [tagsOfType("exam", "", visitor), tagsOfType("domain", "", visitor), tagsOfType("vendor", "", visitor)])
   // Purpose: the vendor tag of an exam, from the namespace its name starts with
   const vendorOf = (name: string) => vendors.find(v => v.attributes.name === name.split(":")[0])
-  const counted = await Promise.all(
-    exams.map(async exam => (
+  const counted = await mapLimited(exams, 6, async exam => (
       { name: exam.attributes.name as string
       , description: exam.attributes.description ?? ""
       , vendor: (exam.attributes.name as string).split(":")[0]
       , vendor_name: vendorOf(exam.attributes.name)?.attributes.description ?? (exam.attributes.name as string).split(":")[0]
-      , question_count: await questionCount(exam.id, visitor)
+      , question_count: await countOrNull(exam.id, visitor)
       , domain_count: domains.filter(d => d.attributes.name.startsWith(`${exam.attributes.name}:`)).length
       , url: `/exam/${exam.attributes.name}`
-      })))
-  return counted.filter(exam => exam.question_count > 0)
+      }))
+  return counted.filter(exam => exam.question_count !== 0)
 }
 
 /**

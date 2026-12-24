@@ -24,7 +24,7 @@ if (wantsJson(Astro.request)) return json({ items: exams })
     {exams.map(exam => (
       <li>
         <a href={exam.url}>{exam.description || exam.name}</a>
-        <small>{exam.vendor_name} · {exam.name} · {exam.domain_count} domains · {exam.question_count} questions</small>
+        <small>{exam.vendor_name} · {exam.name} · {exam.domain_count} domains · {exam.question_count ?? "?"} questions</small>
       </li>
     ))}
   </ul>
