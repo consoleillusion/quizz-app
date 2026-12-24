@@ -53,6 +53,18 @@ export const answerExtent = (answers: AnswerRecord[]) => {
   return { from: Math.min(Math.min(...times), to - HOUR), to }
 }
 
+export const openEnded = (
+  range: { from: number; to: number },
+  extent: { from: number; to: number },
+  step: number
+) => ({
+  // Purpose: the window to filter by: a slider end within one step of its limit means "from the first answer" or
+  // "up to the latest", so answers the slider's step would round off, and ones given after the page or a bookmarked
+  // URL fixed its limits, still count
+  from: range.from <= extent.from + step ? -Infinity : range.from,
+  to: range.to >= extent.to - step ? Infinity : range.to,
+})
+
 export const clampRange = (
   range: { from: number; to: number },
   extent: { from: number; to: number }

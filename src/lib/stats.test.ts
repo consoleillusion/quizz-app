@@ -4,6 +4,7 @@ import {
   answersInRange,
   answersInScope,
   clampRange,
+  openEnded,
   type Meta,
   preparedness,
   questionInScope,
@@ -95,6 +96,11 @@ describe("time", () => {
     expect(answerExtent([])).toBe(null)
     const one = answerExtent([at("2026-10-01T10:00:00Z", "q1", "z1", true)])!
     expect(one.to - one.from).toBe(3600000)
+  })
+  test("a slider end within a step of its limit leaves that side open", () => {
+    const extent = { from: 0, to: 10_000_000 }
+    expect(openEnded({ from: 0, to: 9_000_000 }, extent, 3_600_000)).toEqual({ from: -Infinity, to: Infinity })
+    expect(openEnded({ from: 5_000_000, to: 6_000_000 }, extent, 60_000)).toEqual({ from: 5_000_000, to: 6_000_000 })
   })
   test("a window is clamped to the extent, or reset when outside it", () => {
     expect(clampRange({ from: 0, to: 50 }, { from: 10, to: 100 })).toEqual({

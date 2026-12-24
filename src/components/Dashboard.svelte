@@ -14,6 +14,7 @@ import {
   answersInRange,
   answersInScope,
   clampRange,
+  openEnded,
   FULL_CONFIDENCE,
   preparedness,
   questionInScope,
@@ -42,7 +43,8 @@ const inScope = $derived(answersInScope(log, scope, meta))
 const extent = $derived(answerExtent(inScope))
 const span = $derived(extent ? clampRange({ from: lo, to: hi }, extent) : { from: 0, to: 0 })
 const step = $derived(extent && extent.to - extent.from > 7 * 86_400_000 ? 3_600_000 : 60_000)
-const shown = $derived(answersInRange(inScope, span))
+const window_ = $derived(extent ? openEnded(span, extent, step) : span)
+const shown = $derived(answersInRange(inScope, window_))
 const data = $derived(rollingAccuracy(shown))
 const scopeIds = $derived(
   Object.keys(meta.questions).filter(id => questionInScope(scope, meta)(id))
@@ -65,12 +67,15 @@ let lastScope = scope
 $effect(() => {
   // Purpose: when the scope changes (or the log first loads), widen the slider to the scope's whole span
   if (!extent) return
-  if (scope !== lastScope || !lo || !hi) {
+  if (scope !== lastScope) {
     lastScope = scope
     lo = extent.from
     hi = extent.to
     return
   }
+  // An end missing from the URL starts at its limit.
+  if (!lo) lo = extent.from
+  if (!hi) hi = extent.to
   const clamped = clampRange({ from: lo, to: hi }, extent)
   if (clamped.from !== lo || clamped.to !== hi) {
     lo = clamped.from
@@ -80,11 +85,10 @@ $effect(() => {
 
 $effect(() => {
   // Purpose: keep the URL query in step with the filters
+  // An end left at its limit stays out of the URL, so a bookmark keeps showing new answers.
   const q = new URLSearchParams({ scope })
-  if (lo && hi) {
-    q.set("from", String(Math.round(lo)))
-    q.set("to", String(Math.round(hi)))
-  }
+  if (lo && Number.isFinite(window_.from)) q.set("from", String(Math.round(lo)))
+  if (hi && Number.isFinite(window_.to)) q.set("to", String(Math.round(hi)))
   history.replaceState(null, "", `${location.pathname}?${q}`)
 })
 
@@ -133,7 +137,7 @@ onMount(async () => {
     {#if extent}
       <Slider label="Time range: drag either end, anywhere from your first answer to your last"
         min={extent.from} max={extent.to} {step} bind:value={() => [lo, hi], ([a, b]) => { lo = a; hi = b }}
-        text={`${when(span.from)} – ${when(span.to)}`} />
+        text={`${Number.isFinite(window_.from) ? when(span.from) : "First answer"} – ${Number.isFinite(window_.to) ? when(span.to) : "latest"}`} />
     {/if}
     <div class="cluster">
       <Stat value={stats.answered} label="answers" />
