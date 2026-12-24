@@ -44,7 +44,7 @@ const questionCount = async (tagId: string, visitor?: Request) => (await questio
 const LIST_TTL_MS = 5 * 60_000
 let listed: { at: number, exams: Promise<Awaited<ReturnType<typeof countExams>>> } | undefined
 
-/** Every exam that has questions, with its question and domain counts, ordered by name; kept for five minutes. */
+/** Every exam that has questions, with its vendor and its question and domain counts, ordered by name; kept for five minutes. */
 export const listExams = (visitor?: Request) => {
   if (!listed || Date.now() - listed.at > LIST_TTL_MS) {
     const exams = countExams(visitor)
@@ -55,11 +55,16 @@ export const listExams = (visitor?: Request) => {
 }
 
 const countExams = async (visitor?: Request) => {
-  const [exams, domains] = await Promise.all([tagsOfType("exam", "", visitor), tagsOfType("domain", "", visitor)])
+  const [exams, domains, vendors] = await Promise.all(
+    [tagsOfType("exam", "", visitor), tagsOfType("domain", "", visitor), tagsOfType("vendor", "", visitor)])
+  // Purpose: the vendor tag of an exam, from the namespace its name starts with
+  const vendorOf = (name: string) => vendors.find(v => v.attributes.name === name.split(":")[0])
   const counted = await Promise.all(
     exams.map(async exam => (
       { name: exam.attributes.name as string
       , description: exam.attributes.description ?? ""
+      , vendor: (exam.attributes.name as string).split(":")[0]
+      , vendor_name: vendorOf(exam.attributes.name)?.attributes.description ?? (exam.attributes.name as string).split(":")[0]
       , question_count: await questionCount(exam.id, visitor)
       , domain_count: domains.filter(d => d.attributes.name.startsWith(`${exam.attributes.name}:`)).length
       , url: `/exam/${exam.attributes.name}`
