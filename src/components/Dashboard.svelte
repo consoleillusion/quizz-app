@@ -15,6 +15,8 @@ import {
   answersInScope,
   autoBucket,
   clampRange,
+  FULL_CONFIDENCE,
+  preparedness,
   questionInScope,
   scopeOptions,
   series,
@@ -48,6 +50,17 @@ const scopeIds = $derived(
 )
 const stats = $derived(summary(shown, scopeIds))
 const recent = $derived(shown.slice(-50).reverse())
+const examId = $derived(scope.startsWith("tag:") && meta.tags[scope.slice(4)]?.type === "exam" ? scope.slice(4) : null)
+// Preparedness looks at every answer in scope, not just the time range, so it reflects where you stand now.
+const prep = $derived(examId ? preparedness(inScope, examId, meta) : null)
+const examRows = $derived(
+  // Purpose: with no exam chosen, the preparedness of each exam you have answered questions from, best first
+  examId ? [] : groups.find(g => g.label === "Exams")?.options
+    .map(o => ({ value: o.value, label: o.label, answers: answersInScope(log, o.value, meta) }))
+    .filter(e => e.answers.length)
+    .map(e => ({ ...e, score: preparedness(e.answers, e.value.slice(4), meta)?.score ?? 0 }))
+    .sort((a, b) => b.score - a.score) ?? []
+)
 
 let lastScope = scope
 $effect(() => {
@@ -128,6 +141,44 @@ onMount(async () => {
       <Stat value={stats.percent === null ? "–" : `${stats.percent}%`} label="correct" />
       <Stat value={`${stats.distinct}/${stats.inScope}`} label={`questions in scope answered (${stats.coverage ?? 0}%)`} />
     </div>
+    {#if prep}
+      <section class="stack" aria-labelledby="prep">
+        <div class="cluster">
+          <Stat value={`${prep.score}%`} label="preparedness" />
+        </div>
+        <h2 id="prep">Preparedness by domain</h2>
+        <p><small>Each domain's accuracy on your latest answer to each question, scaled down until you have answered {FULL_CONFIDENCE} of its questions, then weighted by its share of the exam.</small></p>
+        <div class="scroll"><table>
+          <thead><tr><th>Domain</th><th>Weight</th><th>Answered</th><th>Accuracy</th><th>Readiness</th></tr></thead>
+          <tbody>
+            {#each prep.domains as d}
+              <tr>
+                <td>{d.label}</td>
+                <td>{Math.round((d.questions / prep.domains.reduce((n, r) => n + r.questions, 0)) * 100)}%</td>
+                <td>{d.answered}/{d.questions}</td>
+                <td>{d.accuracy === null ? "–" : `${d.accuracy}%`}</td>
+                <td><span class="bar" style:--value={`${d.score}%`}></span> {d.score}%</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table></div>
+      </section>
+    {:else if examRows.length}
+      <h2>Preparedness by exam</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Exam</th><th>Answers</th><th>Readiness</th></tr></thead>
+        <tbody>
+          {#each examRows as e}
+            <tr>
+              <td><a href={`?scope=${e.value}`} onclick={ev => { ev.preventDefault(); scope = e.value }}>{e.label}</a></td>
+              <td>{e.answers.length}</td>
+              <td><span class="bar" style:--value={`${e.score}%`}></span> {e.score}%</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table></div>
+    {/if}
+
     {#if shown.length}
       <TimeChart {data} {bucket} />
     {:else}
@@ -153,3 +204,8 @@ onMount(async () => {
     {/if}
   {/if}
 </div>
+
+<style>
+  /* A thin readiness bar in the first chart color; the number beside it carries the value in text. */
+  .bar { display: inline-block; vertical-align: middle; inline-size: 8em; block-size: 0.6em; border-radius: 4px; background: linear-gradient(to right, var(--chart-1) var(--value), color-mix(in oklab, currentColor 12%, transparent) var(--value)); }
+</style>
