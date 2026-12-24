@@ -1,16 +1,25 @@
 ---
 // /: the exams (tags of type exam), one per line, each linking to its question pool. JSON with ?format=json.
+//   ?vendor=<namespace>, such as juniper or comptia, shows that vendor's exams only; the chips above the list set it.
 import Layout from "../layouts/Layout.astro"
 import { listExams } from "../lib/exams.ts"
 import { json, wantsJson } from "../lib/http.ts"
 
-const exams = await listExams(Astro.request)
+const all = await listExams(Astro.request)
+const vendor = Astro.url.searchParams.get("vendor") ?? ""
+const exams = vendor ? all.filter(e => e.vendor === vendor) : all
+// One chip per vendor with exams, in the order the exams are listed.
+const vendors = [...new Map(all.map(e => [e.vendor, e.vendor_name])).entries()]
 // The list changes rarely; let the CDN serve it for five minutes.
 Astro.response.headers.set("cache-control", "public, s-maxage=300, stale-while-revalidate=3600")
 if (wantsJson(Astro.request)) return json({ items: exams })
 ---
 <Layout title="Exams">
   <h1>Exams</h1>
+  <nav class="chips cluster" aria-label="Filter by vendor">
+    <a href="/" aria-current={vendor ? undefined : "page"}>All</a>
+    {vendors.map(([id, name]) => <a href={`/?vendor=${id}`} aria-current={vendor === id ? "page" : undefined}>{name}</a>)}
+  </nav>
   <ul class="exams" role="list">
     {exams.map(exam => (
       <li>
@@ -22,7 +31,10 @@ if (wantsJson(Astro.request)) return json({ items: exams })
 </Layout>
 
 <style>
+  /* Vendor chips are plain links, so filtering works without JavaScript and each view has its own URL. */
   /* One exam per line: the title takes the room it needs, the details sit beside it and wrap only on narrow screens. */
+  .chips a { padding: 0.25em 0.9em; border: 1px solid currentColor; border-radius: 999px; text-decoration: none; }
+  .chips a[aria-current] { background: color-mix(in oklab, currentColor 18%, transparent); font-weight: bold; }
   .exams { list-style: none; padding: 0; }
   .exams li { display: flex; flex-wrap: wrap; gap: 0 1ch; align-items: baseline; padding-block: 0.5em; border-block-end: 1px solid color-mix(in oklab, currentColor 15%, transparent); }
 </style>
