@@ -7,6 +7,7 @@ import {
   bucketStarts,
   clampRange,
   type Meta,
+  preparedness,
   questionInScope,
   scopeOptions,
   series,
@@ -145,5 +146,24 @@ test("summary reports coverage of the scope", () => {
     distinct: 1,
     inScope: 2,
     coverage: 50,
+  })
+})
+
+describe("preparedness", () => {
+  test("uses each question's latest answer, scaled by how many questions the domain has answered", () => {
+    const answers = [
+      at("2026-10-01T10:00:00Z", "q1", "e1", false),
+      at("2026-10-02T10:00:00Z", "q1", "e1", true),
+      at("2026-10-02T11:00:00Z", "q2", "e1", false),
+    ]
+    const p = preparedness(answers, "e1", meta)!
+    expect(p.domains).toEqual([
+      { id: "d2", label: "2.0 Device-Level", questions: 2, answered: 2, accuracy: 50, score: 5 },
+    ])
+    expect(p.score).toBe(5)
+  })
+  test("an exam with no answers is 0, and a tag that is not an exam with domains is null", () => {
+    expect(preparedness([], "e1", meta)!.score).toBe(0)
+    expect(preparedness([], "t1", meta)).toBe(null)
   })
 })

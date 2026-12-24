@@ -164,3 +164,47 @@ export const scopeOptions = (meta: Meta) => {
     },
   ].filter(g => g.options.length)
 }
+
+/** Distinct questions a domain needs answered before its accuracy counts in full toward preparedness. */
+export const FULL_CONFIDENCE = 20
+
+export const latestAnswers = (answers: AnswerRecord[]) =>
+  // Purpose: each question's most recent answer, so old mistakes stop counting once a question is answered right
+  [...new Map(
+    [...answers]
+      .sort((a, b) => new Date(a.answered_at).getTime() - new Date(b.answered_at).getTime())
+      .map(a => [a.question_id, a])
+  ).values()]
+
+export const preparedness = (answers: AnswerRecord[], examId: string, meta: Meta) => {
+  // Purpose: an exam's readiness (0-100) and its domains': each domain's accuracy on the latest answer to each
+  // question, scaled down until FULL_CONFIDENCE questions are answered, then weighted by the domain's share of
+  // the exam's questions (which follows the blueprint); null when the exam has no domains with questions
+  const exam = meta.tags[examId]
+  if (!exam) return null
+  const latest = latestAnswers(answers)
+  const rows = toPairs(meta.tags)
+    .filter(([, t]) => t.type === "domain" && t.name.startsWith(`${exam.name}:`))
+    .sort(([, a], [, b]) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+    .map(([id, t]) => {
+      const questions = new Set(Object.keys(meta.questions).filter(q => meta.questions[q].tags.includes(id)))
+      const mine = latest.filter(a => questions.has(a.question_id))
+      const correct = mine.filter(a => a.correct).length
+      const accuracy = mine.length ? correct / mine.length : 0
+      return {
+        id,
+        label: label(t),
+        questions: questions.size,
+        answered: mine.length,
+        accuracy: mine.length ? Math.round(accuracy * 100) : null,
+        score: Math.round(accuracy * Math.min(1, mine.length / FULL_CONFIDENCE) * 100),
+      }
+    })
+    .filter(r => r.questions > 0)
+  const total = rows.reduce((n, r) => n + r.questions, 0)
+  if (!total) return null
+  return {
+    score: Math.round(rows.reduce((n, r) => n + (r.score * r.questions) / total, 0)),
+    domains: rows,
+  }
+}
