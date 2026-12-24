@@ -1,6 +1,5 @@
 ---
-// /: the exams (tags of type exam) as cards, each linking to its question pool. JSON with ?format=json.
-import Card from "wacss/components/Card/Card.astro"
+// /: the exams (tags of type exam), one per line, each linking to its question pool. JSON with ?format=json.
 import Layout from "../layouts/Layout.astro"
 import { listExams } from "../lib/exams.ts"
 import { json, wantsJson } from "../lib/http.ts"
@@ -12,12 +11,18 @@ if (wantsJson(Astro.request)) return json({ items: exams })
 ---
 <Layout title="Exams">
   <h1>Exams</h1>
-  <section class="grid">
+  <ul class="exams" role="list">
     {exams.map(exam => (
-      <Card figure={{ component: "Stat", data: { value: exam.question_count, label: "questions" } }}>
-        <h3><a href={exam.url}>{exam.description || exam.name}</a></h3>
-        <small>{exam.name} · {exam.domain_count} domains</small>
-      </Card>
+      <li>
+        <a href={exam.url}>{exam.description || exam.name}</a>
+        <small>{exam.vendor_name} · {exam.name} · {exam.domain_count} domains · {exam.question_count} questions</small>
+      </li>
     ))}
-  </section>
+  </ul>
 </Layout>
+
+<style>
+  /* One exam per line: the title takes the room it needs, the details sit beside it and wrap only on narrow screens. */
+  .exams { list-style: none; padding: 0; }
+  .exams li { display: flex; flex-wrap: wrap; gap: 0 1ch; align-items: baseline; padding-block: 0.5em; border-block-end: 1px solid color-mix(in oklab, currentColor 15%, transparent); }
+</style>
