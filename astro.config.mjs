@@ -18,6 +18,8 @@ const onVercel = Boolean(process.env.VERCEL ?? env.VERCEL)
 export default defineConfig({
   output: "server",
   // Vercel can't run the standalone Node server; local builds keep using it.
+  // The adapter picks the function runtime from the process running the build: `bun --bun astro build` gives bun1.x,
+  // whose fetch rejects the SRS server's Let's Encrypt Generation Y chain, so `bun run build` runs Astro under Node.
   adapter: onVercel ? vercel() : node({mode: "standalone"}),
   // The app keeps logins in its own cookie/DB sessions; Astro's filesystem sessions can't write on Vercel.
   session: false,
