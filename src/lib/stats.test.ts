@@ -3,14 +3,12 @@ import {
   answerExtent,
   answersInRange,
   answersInScope,
-  autoBucket,
-  bucketStarts,
   clampRange,
   type Meta,
   preparedness,
   questionInScope,
   scopeOptions,
-  series,
+  rollingAccuracy,
   summary,
 } from "./stats.ts"
 
@@ -87,12 +85,6 @@ describe("scope", () => {
 })
 
 describe("time", () => {
-  const now = Date.parse("2026-10-10T12:00:00Z")
-  test("auto bucket size follows the span", () => {
-    expect(autoBucket({ from: now - 86400000, to: now })).toBe("hour")
-    expect(autoBucket({ from: now - 30 * 86400000, to: now })).toBe("day")
-    expect(autoBucket({ from: now - 200 * 86400000, to: now })).toBe("week")
-  })
   test("answers stored with a numeric time (as the SRS server sends it) still count", () => {
     const iso = at("2026-10-01T10:00:00Z", "q1", "z1", true)
     const numeric = { ...iso, answered_at: Date.parse(iso.answered_at) as unknown as string }
@@ -114,23 +106,15 @@ describe("time", () => {
       to: 100,
     })
   })
-  test("buckets cover the range with no gaps", () => {
-    expect(bucketStarts({ from: now - 3 * 86400000, to: now }, "day").length).toBe(4)
-  })
-  test("series counts answers, accuracy per bucket and running accuracy", () => {
+  test("rolling accuracy follows answer order over the last few answers", () => {
     const answers = [
-      at("2026-10-08T09:00:00", "q1", "z1", true),
-      at("2026-10-08T10:00:00", "q2", "z2", false),
-      at("2026-10-10T09:00:00", "q1", "z1", true),
+      at("2026-10-08T10:00:00Z", "q2", "z2", false),
+      at("2026-10-08T09:00:00Z", "q1", "z1", true),
+      at("2026-10-10T09:00:00Z", "q1", "z1", true),
     ]
-    const range = {
-      from: new Date("2026-10-08T00:00:00").getTime(),
-      to: new Date("2026-10-10T23:00:00").getTime(),
-    }
-    const s = series(answers, range, "day")
-    expect(s.answered).toEqual([2, 0, 1])
-    expect(s.accuracy).toEqual([50, null, 100])
-    expect(s.running).toEqual([50, 50, 66.7])
+    const r = rollingAccuracy(answers, 2)
+    expect(r.x).toEqual([1, 2, 3])
+    expect(r.accuracy).toEqual([100, 50, 50])
   })
 })
 

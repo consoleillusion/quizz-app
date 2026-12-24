@@ -1,5 +1,5 @@
-// Pure dashboard maths: which answers fall in a scope and time range, how they bucket
-// over time, and the arrays uPlot plots. No DOM or storage access here.
+// Pure dashboard maths: which answers fall in a scope and time range, the trend line uPlot
+// plots, and preparedness. No DOM or storage access here.
 //
 // A scope is a string: all | tag:<tag id> | quiz:<quiz id>
 import { ascend, map, pipe, sortWith, toPairs, uniq, values } from "ramda"
@@ -18,10 +18,7 @@ export type Meta = {
   tags: Record<string, Tag>
   quizzes: Record<string, QuizMeta>
 }
-export type Bucket = "hour" | "day" | "week"
-
 const HOUR = 3_600_000
-const DAY = 24 * HOUR
 
 export const questionInScope =
   (scope: string, meta: Meta) => (questionId: string, quizId?: string) => {
@@ -66,63 +63,20 @@ export const clampRange = (
   return from < to ? { from, to } : { ...extent }
 }
 
-export const autoBucket = ({ from, to }: { from: number; to: number }): Bucket =>
-  // Purpose: pick hourly buckets for up to two days, daily up to four months, weekly beyond
-  to - from <= 2 * DAY ? "hour" : to - from <= 120 * DAY ? "day" : "week"
+export const ROLLING_WINDOW = 20
 
-export const bucketStart = (t: number, size: Bucket) => {
-  // Purpose: the local start of the hour, day or week (Monday) containing time t
-  const d = new Date(t)
-  if (size === "hour") {
-    d.setMinutes(0, 0, 0)
-    return d.getTime()
-  }
-  d.setHours(0, 0, 0, 0)
-  if (size === "week") d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
-  return d.getTime()
-}
-
-export const bucketStarts = ({ from, to }: { from: number; to: number }, size: Bucket) => {
-  // Purpose: every bucket start from the bucket containing `from` to the one containing `to`
-  const starts: number[] = []
-  for (let t = bucketStart(from, size); t <= to; ) {
-    starts.push(t)
-    const d = new Date(t)
-    if (size === "hour") d.setHours(d.getHours() + 1)
-    else d.setDate(d.getDate() + (size === "week" ? 7 : 1))
-    t = d.getTime()
-  }
-  return starts
-}
-
-export const series = (
-  answers: AnswerRecord[],
-  range: { from: number; to: number },
-  size: Bucket
-) => {
-  // Purpose: per-bucket answered count, correct %, and running correct % since the start of the range, for uPlot
-  const starts = bucketStarts(range, size)
-  const index = new Map(starts.map((s, i) => [s, i]))
-  const total = starts.map(() => 0),
-    right = starts.map(() => 0)
-  for (const a of answers) {
-    const i = index.get(bucketStart(new Date(a.answered_at).getTime(), size))
-    if (i === undefined) continue
-    total[i]++
-    if (a.correct) right[i]++
-  }
-  let seen = 0,
-    good = 0
-  const running = total.map((n, i) => {
-    seen += n
-    good += right[i]
-    return seen ? Math.round((good / seen) * 1000) / 10 : null
-  })
+export const rollingAccuracy = (answers: AnswerRecord[], window = ROLLING_WINDOW) => {
+  // Purpose: % correct over the last `window` answers at each answer, in the order answered, for a trend line
+  // with no gaps for days without practice; x is the answer's number and `at` its time (ms)
+  const sorted = [...answers].sort((a, b) => new Date(a.answered_at).getTime() - new Date(b.answered_at).getTime())
+  const hits = sorted.map(a => (a.correct ? 1 : 0))
   return {
-    x: starts.map(s => s / 1000),
-    answered: total,
-    accuracy: total.map((n, i) => (n ? Math.round((right[i] / n) * 1000) / 10 : null)),
-    running,
+    x: sorted.map((_, i) => i + 1),
+    at: sorted.map(a => new Date(a.answered_at).getTime()),
+    accuracy: hits.map((_, i) => {
+      const recent = hits.slice(Math.max(0, i + 1 - window), i + 1)
+      return Math.round((recent.reduce((n: number, h) => n + h, 0) / recent.length) * 1000) / 10
+    }),
   }
 }
 

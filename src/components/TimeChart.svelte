@@ -1,11 +1,11 @@
 <script lang="ts">
-// uPlot time-series chart: answered per bucket (bars, right axis), correct % per bucket and
-// running correct % (lines, left axis, 0-100). Resizes with its container.
+// uPlot trend line: % correct over your last few answers, plotted against answer number so days
+// without practice leave no gaps. One series on one 0-100% axis. Resizes with its container.
 import { onMount } from "svelte"
 import uPlot from "uplot"
 import "uplot/dist/uPlot.min.css"
 
-let { data, bucket } = $props()
+let { data, last } = $props()
 let host: HTMLDivElement
 let chart: uPlot | undefined
 
@@ -14,87 +14,60 @@ const colors = () => {
   const style = getComputedStyle(host)
   const faint = (percent: number) => `color-mix(in oklab, ${style.color} ${percent}%, transparent)`
   return {
-    correct: style.getPropertyValue("--chart-1").trim(),
-    running: style.getPropertyValue("--chart-2").trim(),
-    answered: faint(35),
+    line: style.getPropertyValue("--chart-1").trim(),
     axis: style.color,
-    grid: faint(20),
+    grid: faint(15),
   }
 }
 
+const when = (ms: number) =>
+  // Purpose: an answer's date and time, for the hover readout
+  new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+
 function options(width: number): uPlot.Options {
-  // Purpose: chart options for the current width: series styling, axes and scales
+  // Purpose: chart options for the current width: one line, a crosshair readout and recessive axes
   const c = colors()
-  const axis = { stroke: c.axis, grid: { stroke: c.grid }, ticks: { stroke: c.grid } }
+  const axis = { stroke: c.axis, grid: { stroke: c.grid }, ticks: { show: false } }
   return {
     width,
     height: heightFor(width),
-    cursor: { points: { size: 6 } },
+    cursor: { points: { size: 8 }, y: false },
     legend: { live: true },
-    scales: {
-      x: { time: true },
-      pct: { range: [0, 100] },
-      n: { range: (_u, _min, max) => [0, Math.max(1, max) * 1.1] },
-    },
+    scales: { x: { time: false }, pct: { range: [0, 100] } },
     series: [
       {
-        label: bucket === "hour" ? "Hour" : bucket === "week" ? "Week of" : "Day",
+        label: "Answer",
+        value: (_u, v) => (v == null ? "–" : `#${v}, ${when(data.at[v - 1])}`),
       },
       {
-        label: "Answered",
-        scale: "n",
-        stroke: c.answered,
-        fill: c.answered,
-        paths: uPlot.paths.bars!({ size: [0.6, 40] }),
+        label: `Correct, last ${last} answers`,
+        scale: "pct",
+        stroke: c.line,
+        width: 2,
         points: { show: false },
-      },
-      {
-        label: "Correct %",
-        scale: "pct",
-        stroke: c.correct,
-        width: 2,
-        spanGaps: false,
-        value: (_u, v) => (v == null ? "–" : `${v}%`),
-      },
-      {
-        label: "Running %",
-        scale: "pct",
-        stroke: c.running,
-        width: 2,
-        dash: [6, 4],
         value: (_u, v) => (v == null ? "–" : `${v}%`),
       },
     ],
     axes: [
-      { ...axis },
-      {
-        ...axis,
-        scale: "pct",
-        values: (_u, ticks) => ticks.map(t => `${t}%`),
-      },
-      { ...axis, scale: "n", side: 1, grid: { show: false } },
+      { ...axis, label: "Answers", grid: { show: false } },
+      { ...axis, scale: "pct", values: (_u, ticks) => ticks.map(t => `${t}%`) },
     ],
   }
 }
 
 const heightFor = (width: number) =>
-  // Purpose: chart height that shrinks with the width on phones, up to 320 px (uPlot sizes in pixels)
-  Math.round(Math.min(320, Math.max(200, width * 0.6)))
+  // Purpose: chart height that shrinks with the width on phones, up to 280 px (uPlot sizes in pixels)
+  Math.round(Math.min(280, Math.max(180, width * 0.5)))
 
 function draw() {
-  // Purpose: rebuild the chart for the current data, bucket size and width
+  // Purpose: rebuild the chart for the current data and width
   chart?.destroy()
-  chart = new uPlot(
-    options(host.clientWidth),
-    [data.x, data.answered, data.accuracy, data.running],
-    host
-  )
+  chart = new uPlot(options(host.clientWidth), [data.x, data.accuracy], host)
 }
 
 $effect(() => {
-  // Purpose: redraw whenever the data or bucket size changes
+  // Purpose: redraw whenever the data changes
   void data
-  void bucket
   if (host) draw()
 })
 
@@ -121,7 +94,7 @@ onMount(() => {
 })
 </script>
 
-<div bind:this={host} class="chart" aria-label="Answers over time"></div>
+<div bind:this={host} class="chart" role="img" aria-label={`Percent correct over your last ${last} answers, by answer number`}></div>
 
 <style>
   .chart { width: 100%; }

@@ -1,6 +1,6 @@
 <script lang="ts">
 // Progress dashboard: reads the answer log from this browser, filters it by scope and time
-// range, and plots it with uPlot. Filters are mirrored in the URL so views can be bookmarked.
+// range, shows preparedness, and plots the accuracy trend with uPlot. Filters are mirrored in the URL so views can be bookmarked.
 
 import { Check, X } from "lucide"
 import { MorphIcon } from "morphicons/svelte"
@@ -13,13 +13,13 @@ import {
   answerExtent,
   answersInRange,
   answersInScope,
-  autoBucket,
   clampRange,
   FULL_CONFIDENCE,
   preparedness,
   questionInScope,
+  ROLLING_WINDOW,
+  rollingAccuracy,
   scopeOptions,
-  series,
   summary,
 } from "../lib/stats.ts"
 import { number } from "../lib/tags.ts"
@@ -42,9 +42,8 @@ const inScope = $derived(answersInScope(log, scope, meta))
 const extent = $derived(answerExtent(inScope))
 const span = $derived(extent ? clampRange({ from: lo, to: hi }, extent) : { from: 0, to: 0 })
 const step = $derived(extent && extent.to - extent.from > 7 * 86_400_000 ? 3_600_000 : 60_000)
-const bucket = $derived(autoBucket(span))
 const shown = $derived(answersInRange(inScope, span))
-const data = $derived(series(shown, span, bucket))
+const data = $derived(rollingAccuracy(shown))
 const scopeIds = $derived(
   Object.keys(meta.questions).filter(id => questionInScope(scope, meta)(id))
 )
@@ -180,7 +179,8 @@ onMount(async () => {
     {/if}
 
     {#if shown.length}
-      <TimeChart {data} {bucket} />
+      <h2>Accuracy trend</h2>
+      <TimeChart {data} last={ROLLING_WINDOW} />
     {:else}
       <p>No answers in this scope and time range.</p>
     {/if}
