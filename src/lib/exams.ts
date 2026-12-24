@@ -34,9 +34,11 @@ const tagsOfType = (type: string, filter = "", visitor?: Request) =>
 const questionIds = async (tagId: string, visitor?: Request) =>
   (await api<{ data: { id: string }[] }>(`/tag/${tagId}/relationships/questions`, visitor)).data.map(q => q.id)
 
-/** How many readable questions carry a tag. */
-const questionCount = async (tagId: string, visitor?: Request) =>
-  (await api<{ meta: { page: { total: number } } }>(`/question?filter[tags.id]=${tagId}&fields[question]=type&page[size]=1`, visitor)).meta.page.total
+/**
+ * Purpose: count the readable questions carrying a tag, as the length of its question relationship. The server answers this in a
+ * fraction of the time of a `page[total]` count on `/question`, which made the exam list too slow to render.
+ */
+const questionCount = async (tagId: string, visitor?: Request) => (await questionIds(tagId, visitor)).length
 
 /** How long a process keeps the exam list: counting each exam's questions is the slowest read on the site. */
 const LIST_TTL_MS = 5 * 60_000
