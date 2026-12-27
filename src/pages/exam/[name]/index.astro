@@ -6,7 +6,7 @@ import Exam from "../../../components/Exam.svelte"
 // The player asks /exam/<name>/questions for the question index and then for each batch.
 import Layout from "../../../layouts/Layout.astro"
 import { getExam } from "../../../lib/exams.ts"
-import { HttpError, json, jsonError, methodNotAllowed, wantsJson } from "../../../lib/http.ts"
+import { CDN_CACHE, cached, HttpError, json, jsonError, methodNotAllowed, wantsJson } from "../../../lib/http.ts"
 
 const allow = ["GET"]
 const { request, params } = Astro
@@ -21,7 +21,9 @@ try {
   if (asJson) return jsonError(e)
   Astro.response.status = e.status
 }
-if (asJson && exam) return json(exam)
+// The page holds nothing personal (the player runs in the browser); let the CDN serve it.
+if (exam) Astro.response.headers.set("cache-control", CDN_CACHE)
+if (asJson && exam) return cached(json(exam))
 ---
 <Layout title={exam?.description || exam?.name || "Exam not found"}>
   <p><a href="/">← All exams</a></p>

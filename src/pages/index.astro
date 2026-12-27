@@ -3,7 +3,7 @@
 //   ?vendor=<namespace>, such as juniper or comptia, shows that vendor's exams only; the chips above the list set it.
 import Layout from "../layouts/Layout.astro"
 import { listExams } from "../lib/exams.ts"
-import { json, wantsJson } from "../lib/http.ts"
+import { CDN_CACHE, cached, json, wantsJson } from "../lib/http.ts"
 
 const all = await listExams(Astro.request)
 const vendor = Astro.url.searchParams.get("vendor") ?? ""
@@ -11,8 +11,8 @@ const exams = vendor ? all.filter(e => e.vendor === vendor) : all
 // One chip per vendor with exams, in the order the exams are listed.
 const vendors = [...new Map(all.map(e => [e.vendor, e.vendor_name])).entries()]
 // The list changes rarely; let the CDN serve it for five minutes.
-Astro.response.headers.set("cache-control", "public, s-maxage=300, stale-while-revalidate=3600")
-if (wantsJson(Astro.request)) return json({ items: exams })
+Astro.response.headers.set("cache-control", CDN_CACHE)
+if (wantsJson(Astro.request)) return cached(json({ items: exams }))
 ---
 <Layout title="Exams">
   <h1>Exams</h1>

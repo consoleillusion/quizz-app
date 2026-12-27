@@ -47,3 +47,12 @@ export const methodNotAllowed = (allow: string[]) =>
     status: 405,
     headers: { allow: allow.join(", "), "content-type": "application/json" },
   })
+
+/** How long the CDN serves a public response before checking again, and how long it may serve it stale while it does. */
+export const CDN_CACHE = "public, s-maxage=300, stale-while-revalidate=3600"
+
+/** Let the CDN serve a response that holds nothing personal, under {@link CDN_CACHE}. */
+export const cached = (response: Response) => {
+  response.headers.set("cache-control", CDN_CACHE)
+  return response
+}

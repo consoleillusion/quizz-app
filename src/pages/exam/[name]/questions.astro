@@ -4,7 +4,7 @@
 //   GET ?filter[id]=a,b,c    {items: [...]}  those questions in full (at most 20), ready to play
 import { getExam, getExamQuestions, examIndex } from "../../../lib/exams.ts"
 import { withRendering } from "../../../lib/catalog.ts"
-import { HttpError, json, jsonError, methodNotAllowed } from "../../../lib/http.ts"
+import { cached, HttpError, json, jsonError, methodNotAllowed } from "../../../lib/http.ts"
 
 const allow = ["GET"]
 const { request, params, url } = Astro
@@ -12,9 +12,9 @@ if (!allow.includes(request.method)) return methodNotAllowed(allow)
 try {
   const exam = await getExam(params.name!, request)
   const ids = url.searchParams.get("filter[id]")
-  if (ids === null) return json({ questions: examIndex(exam) })
+  if (ids === null) return cached(json({ questions: examIndex(exam) }))
   const wanted = ids.split(",").map(s => s.trim()).filter(Boolean)
-  return json({ items: (await getExamQuestions(exam, wanted, request)).map(withRendering) })
+  return cached(json({ items: (await getExamQuestions(exam, wanted, request)).map(withRendering) }))
 } catch (e) {
   if (e instanceof HttpError) return jsonError(e)
   throw e

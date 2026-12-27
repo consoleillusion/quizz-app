@@ -3,133 +3,71 @@
  * question carrying that tag belongs to it. Domains are the domain tags named
  * under the exam, such as `cisco:300-435:5.0`. Server-only.
  *
- * Each read is a few indexed requests: tags by type and name, the question ids
- * of each domain tag, and at most 20 questions by id.
+ * Exams, their domains and their question indexes come from the catalogue
+ * (catalogue.ts), with no request to SRS; only the questions themselves are
+ * read, at most 20 at a time by id.
  *
  * @module
  */
+import { type Catalogue, catalogue, countsFor, domainAssignments, domainsOf, mapLimited, tagsOfType } from "./catalogue.ts"
 import { HttpError } from "./http.ts"
 import { api, ApiError } from "./srs.ts"
 
 export const MAX_IDS = 20
 
 type Resource = { type: string, id: string, attributes: Record<string, any>, relationships?: Record<string, { data?: any }> }
-type Collection = { data: Resource[], included?: Resource[], links?: { next?: string | null } }
+type Collection = { data: Resource[], included?: Resource[] }
 
-/** Every resource of a collection path, following next links, 100 at a time. */
-const everything = async (path: string, visitor?: Request) => {
-  const separator = path.includes("?") ? "&" : "?"
-  const found: Resource[] = []
-  for (let page = 1; ; page++) {
-    const { data, links } = await api<Collection>(`${path}${separator}page[size]=100&page[number]=${page}&page[total]=false`, visitor)
-    found.push(...data)
-    if (!links?.next) return found
-  }
-}
+export { mapLimited }
 
-const tagsOfType = (type: string, filter = "", visitor?: Request) =>
-  everything(`/tag?filter[type]=${type}${filter}&fields[tag]=name,description&sort=name`, visitor)
-
-/** The ids of the questions carrying a tag. */
-const questionIds = async (tagId: string, visitor?: Request) =>
-  (await api<{ data: { id: string }[] }>(`/tag/${tagId}/relationships/questions`, visitor)).data.map(q => q.id)
-
-/**
- * Purpose: count the readable questions carrying a tag, as the length of its question relationship. The server answers this in a
- * fraction of the time of a `page[total]` count on `/question`, which made the exam list too slow to render.
- */
-const questionCount = async (tagId: string, visitor?: Request) => (await questionIds(tagId, visitor)).length
-
-/**
- * Purpose: map items through an async function with at most `limit` calls in flight, in order. The exam list fired one
- * request per exam at once, and a burst that size through Tailscale Funnel failed on Vercel and took the home page down.
- */
-export const mapLimited = async <T, R>(items: T[], limit: number, each: (item: T) => Promise<R>) => {
-  const results: R[] = new Array(items.length)
-  let next = 0
-  const worker = async () => { while (next < items.length) { const i = next++; results[i] = await each(items[i]) } }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
-  return results
-}
-
-/** Purpose: an exam's question count, retried once; null if it still fails, so one bad read doesn't fail the whole list. */
-const countOrNull = async (tagId: string, visitor?: Request) => {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await questionCount(tagId, visitor)
-    } catch (error) {
-      console.error(`exam list: counting tag ${tagId} failed (attempt ${attempt})`, error)
-      if (attempt === 2) return null
-    }
-  }
-}
-
-/** How long a process keeps the exam list: counting each exam's questions is the slowest read on the site. */
-const LIST_TTL_MS = 5 * 60_000
-let listed: { at: number, exams: Promise<Awaited<ReturnType<typeof countExams>>> } | undefined
-
-/** Every exam that has questions, with its vendor and its question and domain counts, ordered by name; kept for five minutes. */
-export const listExams = (visitor?: Request) => {
-  if (!listed || Date.now() - listed.at > LIST_TTL_MS) {
-    const exams = countExams(visitor)
-    listed = { at: Date.now(), exams }
-    // An incomplete list (a count that failed) is served once, not kept for five minutes.
-    exams.then(list => { if (list.some(e => e.question_count === null)) listed = undefined }
-      , error => { console.error("exam list: reading exams failed", error); listed = undefined })
-  }
-  return listed.exams
-}
-
-const countExams = async (visitor?: Request) => {
-  const [exams, domains, vendors] = await Promise.all(
-    [tagsOfType("exam", "", visitor), tagsOfType("domain", "", visitor), tagsOfType("vendor", "", visitor)])
-  // Purpose: the vendor tag of an exam, from the namespace its name starts with
-  const vendorOf = (name: string) => vendors.find(v => v.attributes.name === name.split(":")[0])
-  const counted = await mapLimited(exams, 6, async exam => (
-      { name: exam.attributes.name as string
-      , description: exam.attributes.description ?? ""
-      , vendor: (exam.attributes.name as string).split(":")[0]
-      , vendor_name: vendorOf(exam.attributes.name)?.attributes.description ?? (exam.attributes.name as string).split(":")[0]
-      , question_count: await countOrNull(exam.id, visitor)
-      , domain_count: domains.filter(d => d.attributes.name.startsWith(`${exam.attributes.name}:`)).length
-      , url: `/exam/${exam.attributes.name}`
-      }))
-  return counted.filter(exam => exam.question_count !== 0)
-}
-
-/**
- * Each question of the exam once, with the position of its first domain. A
- * question can carry more than one domain tag of the same exam; it counts
- * once. A question with no domain tag under this exam is left out.
- */
-const assignments = async (domainIds: string[], visitor?: Request) => {
-  const perDomain = await Promise.all(domainIds.map(id => questionIds(id, visitor)))
-  const first = new Map<string, number>()
-  perDomain.forEach((ids, position) => {
-    for (const id of ids) if (!first.has(id)) first.set(id, position)
-  })
-  return first
+/** Every exam that has questions, with its vendor and its question and domain counts, ordered by name. */
+export const listExams = async (visitor?: Request) => {
+  const c = await catalogue(visitor)
+  const counts = countsFor(c)
+  const vendors = new Map(tagsOfType(c, "vendor").map(v => [v.name, v.description]))
+  return tagsOfType(c, "exam")
+    .map(exam => {
+      const vendor = exam.name.split(":")[0]
+      return {
+        name: exam.name,
+        description: exam.description,
+        vendor,
+        vendor_name: vendors.get(vendor) || vendor,
+        question_count: counts.get(exam.id) ?? 0,
+        domain_count: domainsOf(c, exam.name).length,
+        url: `/exam/${exam.name}`,
+      }
+    })
+    .filter(exam => exam.question_count !== 0)
 }
 
 /** The question index getExam built for each exam it returned, kept out of the exam so pages don't send it. */
 const indexes = new WeakMap<object, Map<string, number>>()
 
+/** An exam not in the catalogue is looked for again in a fresh one, if the copy is older than this. */
+const MISSING_RECHECK_MS = 60_000
+
 /** One exam by tag name with its domains (in blueprint order) and how many questions each holds, or a 404. */
 export const getExam = async (name: string, visitor?: Request) => {
-  const [exam] = await tagsOfType("exam", `&filter[name]=${encodeURIComponent(name)}`, visitor)
+  const find = (c: Catalogue) => tagsOfType(c, "exam").find(t => t.name === name)
+  let c = await catalogue(visitor)
+  let exam = find(c)
+  if (!exam) {
+    c = await catalogue(visitor, Date.now() - MISSING_RECHECK_MS)
+    exam = find(c)
+  }
   if (!exam) throw new HttpError(404, `No exam ${name}`)
-  const domains = await tagsOfType("domain", `&filter[name][starts]=${encodeURIComponent(`${name}:`)}`, visitor)
-  domains.sort((a, b) => a.attributes.name.localeCompare(b.attributes.name, undefined, { numeric: true }))
-  const first = await assignments(domains.map(d => d.id), visitor)
+  const domains = domainsOf(c, name)
+  const first = domainAssignments(c, domains)
   const counts = domains.map(() => 0)
   for (const p of first.values()) counts[p]++
   const found = {
     id: exam.id,
-    name: exam.attributes.name as string,
-    description: (exam.attributes.description as string) ?? "",
+    name: exam.name,
+    description: exam.description,
     question_count: first.size,
-    domains: domains.map((d, i) => ({ type: "domain", id: d.id, name: d.attributes.name, description: d.attributes.description, question_count: counts[i] })),
-    url: `/exam/${exam.attributes.name}`,
+    domains: domains.map((d, i) => ({ type: "domain", id: d.id, name: d.name, description: d.description, question_count: counts[i] })),
+    url: `/exam/${exam.name}`,
   }
   indexes.set(found, first)
   return found
