@@ -17,6 +17,8 @@ export type Meta = {
   questions: Record<string, QuestionMeta>
   tags: Record<string, Tag>
   quizzes: Record<string, QuizMeta>
+  /** Question counts by tag id, and "all" for the whole bank; tags missing here are counted from `questions`. */
+  counts?: Record<string, number>
 }
 const HOUR = 3_600_000
 
@@ -92,7 +94,14 @@ export const rollingAccuracy = (answers: AnswerRecord[], window = ROLLING_WINDOW
   }
 }
 
-export const summary = (answers: AnswerRecord[], scopeQuestionIds: string[]) => {
+/** How many questions a scope holds, from the server's counts where it sent one. */
+export const scopeSize = (scope: string, meta: Meta) => {
+  const key = scope === "all" ? "all" : scope.startsWith("tag:") ? scope.slice(4) : null
+  if (key && meta.counts?.[key] !== undefined) return meta.counts[key]
+  return Object.keys(meta.questions).filter(id => questionInScope(scope, meta)(id)).length
+}
+
+export const summary = (answers: AnswerRecord[], inScope: number) => {
   // Purpose: headline numbers: answers given, % correct, distinct questions answered and coverage of the scope
   const correct = answers.filter(a => a.correct).length
   const distinct = new Set(answers.map(a => a.question_id)).size
@@ -101,10 +110,8 @@ export const summary = (answers: AnswerRecord[], scopeQuestionIds: string[]) => 
     correct,
     percent: answers.length ? Math.round((correct / answers.length) * 100) : null,
     distinct,
-    inScope: scopeQuestionIds.length,
-    coverage: scopeQuestionIds.length
-      ? Math.round((distinct / scopeQuestionIds.length) * 100)
-      : null,
+    inScope,
+    coverage: inScope ? Math.min(100, Math.round((distinct / inScope) * 100)) : null,
   }
 }
 
@@ -153,14 +160,14 @@ export const preparedness = (answers: AnswerRecord[], examId: string, meta: Meta
     .filter(([, t]) => t.type === "domain" && t.name.startsWith(`${exam.name}:`))
     .sort(([, a], [, b]) => a.name.localeCompare(b.name, undefined, { numeric: true }))
     .map(([id, t]) => {
-      const questions = new Set(Object.keys(meta.questions).filter(q => meta.questions[q].tags.includes(id)))
-      const mine = latest.filter(a => questions.has(a.question_id))
+      const questions = meta.counts?.[id] ?? Object.values(meta.questions).filter(q => q.tags.includes(id)).length
+      const mine = latest.filter(a => meta.questions[a.question_id]?.tags.includes(id))
       const correct = mine.filter(a => a.correct).length
       const accuracy = mine.length ? correct / mine.length : 0
       return {
         id,
         label: label(t),
-        questions: questions.size,
+        questions,
         answered: mine.length,
         accuracy: mine.length ? Math.round(accuracy * 100) : null,
         score: Math.round(accuracy * Math.min(1, mine.length / FULL_CONFIDENCE) * 100),

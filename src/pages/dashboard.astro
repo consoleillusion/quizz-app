@@ -1,21 +1,39 @@
 ---
 import Dashboard from "../components/Dashboard.svelte"
-// /dashboard: progress over time. Answers live in this browser (IndexedDB), so the page ships
-// a compact index of questions and quizzes and the chart is drawn client-side.
-//   GET  HTML: the dashboard.  JSON (?format=json): the question and quiz index it uses.
+// /dashboard: progress over time. Answers live in this browser (IndexedDB), so the page renders at once and the
+// browser then asks for an index of just the questions it has answered, and draws the chart itself.
+//   GET   HTML: the dashboard.
+//   POST  JSON { "ids": [question ids] }: those questions' tags, the tags involved and question counts (catalog.ts).
+//   POST  JSON { "texts": [question ids] }: at most 100 questions' short plain text and objective numbers, by id.
 import Notice from "wacss/components/Notice/Notice.svelte"
 import Layout from "../layouts/Layout.astro"
-import { questionIndex } from "../lib/catalog.ts"
-import { json, methodNotAllowed, wantsJson } from "../lib/http.ts"
+import { answeredIndex, MAX_TEXT_IDS, questionDetails } from "../lib/catalog.ts"
+import { CDN_CACHE, HttpError, json, jsonError, methodNotAllowed } from "../lib/http.ts"
 
-const allow = ["GET"]
+/** Most question ids one index request may name. */
+const MAX_IDS = 20_000
+
+const allow = ["GET", "POST"]
 if (!allow.includes(Astro.request.method)) return methodNotAllowed(allow)
-const meta = await questionIndex(Astro.request)
-if (wantsJson(Astro.request)) return json(meta)
+if (Astro.request.method === "POST") {
+  const body = await Astro.request.json().catch(() => null)
+  const list = (value: unknown) => (Array.isArray(value) && value.every(x => typeof x === "string") ? value as string[] : null)
+  const ids = list(body?.ids)
+  const texts = list(body?.texts)
+  if (texts) {
+    if (texts.length > MAX_TEXT_IDS) return jsonError(new HttpError(400, `Ask for at most ${MAX_TEXT_IDS} question texts at a time`))
+    return json({ details: await questionDetails(texts, Astro.request) })
+  }
+  if (!ids) return jsonError(new HttpError(400, "Send a JSON body { \"ids\": [question ids] } or { \"texts\": [question ids] }"))
+  if (ids.length > MAX_IDS) return jsonError(new HttpError(400, `Ask for at most ${MAX_IDS} questions at a time`))
+  return json(await answeredIndex(ids, Astro.request))
+}
+// The page itself holds nothing personal; let the CDN serve it.
+Astro.response.headers.set("cache-control", CDN_CACHE)
 ---
 <Layout title="Dashboard" description="Your quiz progress over time">
   <h1>Dashboard</h1>
   <p>Your answers over time, from this browser. Choose an exam and a time range.</p>
-  <Dashboard client:only="svelte" meta={meta} />
+  <Dashboard client:only="svelte" />
   <noscript><Notice variant="informational" text="The dashboard needs JavaScript." /></noscript>
 </Layout>

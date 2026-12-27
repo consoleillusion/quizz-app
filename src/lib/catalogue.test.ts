@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { type Catalogue, countsFor, domainAssignments, domainsOf, readCatalogue, setCatalogue } from "./catalogue.ts"
+import { answeredIndex } from "./catalog.ts"
 import { examIndex, getExam, listExams } from "./exams.ts"
 
 const tag = (id: string, type: string, name: string, description = "") => [id, { id, type, name, description }] as const
@@ -54,6 +55,16 @@ describe("exams from the catalogue", () => {
     expect(exam.question_count).toBe(3)
     expect(exam.domains.map(d => [d.id, d.question_count])).toEqual([["d1", 1], ["d2", 1], ["d10", 1]])
     expect(examIndex(exam)).toEqual([["q1", 1], ["q2", 0], ["q3", 2]])
+  })
+})
+
+describe("the dashboard index", () => {
+  test("has the answered questions' tags, every domain of their exams, and counts", async () => {
+    setCatalogue(fixture())
+    const index = await answeredIndex(["q1", "gone"])
+    expect(Object.keys(index.questions)).toEqual(["q1"])
+    expect(Object.keys(index.tags).sort()).toEqual(["d1", "d10", "d2", "e", "o", "v"])
+    expect(index.counts).toEqual({ all: 4, e: 4, d1: 1, d2: 2, d10: 1 })
   })
 })
 

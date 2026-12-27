@@ -10,6 +10,7 @@ import {
   questionInScope,
   scopeOptions,
   rollingAccuracy,
+  scopeSize,
   summary,
 } from "./stats.ts"
 
@@ -129,7 +130,7 @@ test("summary reports coverage of the scope", () => {
     at("2026-10-01T10:00:00Z", "q1", "z1", true),
     at("2026-10-02T10:00:00Z", "q1", "z1", false),
   ]
-  expect(summary(answers, ["q1", "q2"])).toEqual({
+  expect(summary(answers, 2)).toEqual({
     answered: 2,
     correct: 1,
     percent: 50,
@@ -155,5 +156,19 @@ describe("preparedness", () => {
   test("an exam with no answers is 0, and a tag that is not an exam with domains is null", () => {
     expect(preparedness([], "e1", meta)!.score).toBe(0)
     expect(preparedness([], "t1", meta)).toBe(null)
+  })
+})
+
+describe("counts from the server", () => {
+  const counted: Meta = { ...meta, counts: { all: 900, e1: 120, d2: 40 } }
+  test("scopeSize prefers the server's count and falls back to the questions it knows", () => {
+    expect(scopeSize("all", counted)).toBe(900)
+    expect(scopeSize("tag:e1", counted)).toBe(120)
+    expect(scopeSize("tag:o23", counted)).toBe(1)
+    expect(scopeSize("all", meta)).toBe(2)
+  })
+  test("preparedness weights domains by the server's count, not just the answered questions", () => {
+    const answers = [at("2026-10-02T10:00:00Z", "q1", "e1", true)]
+    expect(preparedness(answers, "e1", counted)!.domains[0].questions).toBe(40)
   })
 })

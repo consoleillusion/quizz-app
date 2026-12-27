@@ -1,6 +1,6 @@
 <script lang="ts">
-// Progress dashboard: reads the answer log from this browser, filters it by scope and time
-// range, shows preparedness, and plots the accuracy trend with uPlot. Filters are mirrored in the URL so views can be bookmarked.
+// Progress dashboard: reads the answer log from this browser, asks the server for an index of just the questions
+// in it, filters the log by scope and time range, shows preparedness, and plots the accuracy trend with uPlot. Filters are mirrored in the URL so views can be bookmarked.
 
 import { Check, X } from "lucide"
 import { MorphIcon } from "morphicons/svelte"
@@ -10,6 +10,7 @@ import Stat from "wacss/components/Stat/Stat.svelte"
 import TextInput from "wacss/components/TextInput/TextInput.svelte"
 import { signedInUserId } from "../lib/account.ts"
 import { type AnswerRecord, syncLog } from "../lib/progress.ts"
+import { loadDetails, type QuestionDetail, rememberDetails } from "../lib/question-text.ts"
 import {
   answerExtent,
   answersInRange,
@@ -17,29 +18,31 @@ import {
   clampRange,
   openEnded,
   FULL_CONFIDENCE,
+  type Meta,
   preparedness,
-  questionInScope,
   ROLLING_WINDOW,
   rollingAccuracy,
   scopeOptions,
+  scopeSize,
   summary,
 } from "../lib/stats.ts"
-import { number } from "../lib/tags.ts"
 import TimeChart from "./TimeChart.svelte"
 
 const params = new URLSearchParams(location.search)
-let { meta }: { meta } = $props()
 const loggedIn = !!signedInUserId()
 let log: AnswerRecord[] = $state([])
 let ready = $state(false)
 let synced = $state(false)
-const groups = scopeOptions(meta)
-// An old bookmark may name a scope the selector no longer offers, such as a domain; start from everything then.
-const offered = groups.flatMap(g => g.options.map(o => o.value))
-let scope = $state(offered.includes(params.get("scope") ?? "") ? params.get("scope")! : "all")
+const EMPTY: Meta = { questions: {}, tags: {}, quizzes: {}, counts: {} }
+let meta: Meta = $state(EMPTY)
+let indexFailed = $state(false)
+let details: Record<string, QuestionDetail> = $state({})
+const asked = new Set<string>()
+const groups = $derived(scopeOptions(meta))
+let scope = $state(params.get("scope") || "all")
 // The scope picker is a searchable combobox (a text input with a datalist): typing filters the choices, and the
 // scope changes once the text matches one of them.
-const choices = groups.flatMap(g => g.options.map(o => ({ ...o, group: g.label })))
+const choices = $derived(groups.flatMap(g => g.options.map(o => ({ ...o, group: g.label }))))
 const labelOf = (value: string) => choices.find(o => o.value === value)?.label ?? ""
 let query = $state(labelOf(scope))
 function pick() {
@@ -65,10 +68,7 @@ const step = $derived(extent && extent.to - extent.from > 7 * 86_400_000 ? 3_600
 const window_ = $derived(extent ? openEnded(span, extent, step) : span)
 const shown = $derived(answersInRange(inScope, window_))
 const data = $derived(rollingAccuracy(shown))
-const scopeIds = $derived(
-  Object.keys(meta.questions).filter(id => questionInScope(scope, meta)(id))
-)
-const stats = $derived(summary(shown, scopeIds))
+const stats = $derived(summary(shown, scopeSize(scope, meta)))
 const recent = $derived(shown.slice(-50).reverse())
 const examId = $derived(scope.startsWith("tag:") && meta.tags[scope.slice(4)]?.type === "exam" ? scope.slice(4) : null)
 // Preparedness looks at every answer in scope, not just the time range, so it reflects where you stand now.
@@ -124,9 +124,45 @@ function quizOf(a: AnswerRecord) {
   return meta.quizzes[a.quiz_id]
 }
 
+async function post(body: object) {
+  const response = await fetch("/dashboard", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) throw new Error(`The dashboard answered ${response.status}`)
+  return response.json()
+}
+
+// The recent-answers table needs each question's text and objectives: those this browser remembers, and the rest
+// from the server.
+$effect(() => {
+  const missing = [...new Set(recent.map(a => a.question_id))]
+    .filter(id => meta.questions[id] && !(id in details) && !asked.has(id))
+  if (!missing.length) return
+  for (const id of missing) asked.add(id)
+  post({ texts: missing })
+    .then(({ details: found }) => {
+      details = { ...details, ...found }
+      rememberDetails(found)
+    })
+    .catch(() => {
+      for (const id of missing) asked.delete(id)
+    })
+})
+
 onMount(async () => {
-  // Purpose: load the answer log, merged with the server's copy when logged in
+  // Purpose: load the answer log (merged with the server's copy when logged in), then the index of its questions
+  details = loadDetails()
   ;({ answers: log, synced } = await syncLog())
+  try {
+    if (log.length) meta = await post({ ids: [...new Set(log.map(a => a.question_id))] })
+  } catch {
+    indexFailed = true
+  }
+  // An old bookmark may name a scope the selector no longer offers, such as a domain; start from everything then.
+  if (!groups.some(g => g.options.some(o => o.value === scope))) scope = "all"
+  query = labelOf(scope)
   ready = true
 })
 </script>
@@ -148,6 +184,8 @@ onMount(async () => {
     <p>Loading your answers…</p>
   {:else if !log.length}
     <p>No answers yet. <a href="/">Pick an exam</a> and your progress will show up here.</p>
+  {:else if indexFailed}
+    <p>Couldn't load the question details for your answers. Reload the page to try again.</p>
   {:else}
     {#if extent}
       <Slider label="Time range: drag either end, anywhere from your first answer to your last"
@@ -213,8 +251,8 @@ onMount(async () => {
             <tr class={a.correct ? "ok" : "bad"}>
               <td>{new Date(a.answered_at).toLocaleString()}</td>
               <td>{#if quizOf(a)}<a href={`/quiz/${quizOf(a).slug}`}>{quizOf(a).title}</a>{/if}</td>
-              <td>{(meta.questions[a.question_id]?.tags ?? []).map(id => meta.tags[id]).filter(t => t?.type === "objective").map(number).join(", ")}</td>
-              <td>{meta.questions[a.question_id]?.text ?? "(question no longer exists)"}</td>
+              <td>{(details[a.question_id]?.objectives ?? []).join(", ")}</td>
+              <td>{meta.questions[a.question_id] ? (details[a.question_id]?.text ?? "…") : "(question no longer exists)"}</td>
               <td><MorphIcon icon={a.correct ? Check : X} size="1.25em" label={a.correct ? "Correct" : "Wrong"} /></td>
             </tr>
           {/each}

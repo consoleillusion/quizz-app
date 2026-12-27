@@ -16,7 +16,8 @@ import {
   tallyAnswers,
 } from "../lib/exam.ts"
 import { type AnswerRecord, loadLog, syncLog } from "../lib/progress.ts"
-import { label } from "../lib/tags.ts"
+import { rememberDetails } from "../lib/question-text.ts"
+import { label, number } from "../lib/tags.ts"
 import Quiz from "./Quiz.svelte"
 
 let { exam } = $props()
@@ -32,6 +33,8 @@ let answeredInBatch = $state(0)
 let loading = $state(true)
 let failure = $state("")
 const served: string[] = []
+// The next set, drawn and fetched while the last question of this set is answered; see prefetch().
+let upcoming: Promise<{ ids: string[], items: any[] }> | undefined
 
 const rows = $derived.by(() => {
   // Purpose: one row per domain: answers given, % right, and its share of the next draw
@@ -55,23 +58,42 @@ async function get(path: string) {
   return r.json()
 }
 
+function draw() {
+  const ids = drawQuestions({
+    index,
+    history: $state.snapshot(history),
+    domainCount: exam.domains.length,
+    exclude: served,
+  })
+  return ids.length
+    ? get(`?filter[id]=${ids.join(",")}`).then(({ items }) => ({ ids, items }))
+    : Promise.resolve({ ids, items: [] })
+}
+
+// Draw and fetch the next set while the last question of this one is answered, so it shows without a wait. The
+// draw then leaves out that last answer; every earlier answer in the set counts.
+function prefetch() {
+  upcoming = draw()
+  upcoming.catch(() => { upcoming = undefined })
+}
+
 async function nextBatch() {
-  // Purpose: draw the next 10 questions from the answers so far and fetch them
+  // Purpose: show the next 10 questions, drawn from the answers so far, using the set fetched ahead when there is one
   failure = ""
   try {
-    const ids = drawQuestions({
-      index,
-      history: $state.snapshot(history),
-      domainCount: exam.domains.length,
-      exclude: served,
-    })
-    if (!ids.length) return
-    const { items } = await get(`?filter[id]=${ids.join(",")}`)
-    served.push(...ids)
-    batch = items
+    const next = await (upcoming ?? draw())
+    upcoming = undefined
+    if (!next.ids.length) return
+    served.push(...next.ids)
+    rememberDetails(Object.fromEntries(next.items.map(q => [q.id, {
+      text: q.plain?.text ?? "",
+      objectives: (q.tags ?? []).filter((t: any) => t.type === "objective").map(number),
+    }])))
+    batch = next.items
     answeredInBatch = 0
     batchNo++
   } catch (e) {
+    upcoming = undefined
     failure = `Couldn't load the next questions. ${(e as Error).message}`
   }
 }
@@ -82,6 +104,7 @@ function onanswer(record: AnswerRecord) {
   t.asked++
   if (record.correct) t.correct++
   answeredInBatch++
+  if (answeredInBatch === batch.length - 1 && !upcoming) prefetch()
 }
 
 onMount(async () => {
