@@ -9,7 +9,7 @@ import { safeNext } from "../lib/next.ts"
 
 const next = safeNext(Astro.url.searchParams.get("next"))
 ---
-<Layout title="Log in">
+<Layout title="Log in" canonical="/session" noindex>
   <section data-signed-in hidden>
     <h1>Account</h1>
     <p>You're logged in as <strong data-username></strong>. Your answers sync to this account.</p>

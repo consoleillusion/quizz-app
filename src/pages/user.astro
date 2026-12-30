@@ -8,7 +8,7 @@ import { safeNext } from "../lib/next.ts"
 
 const next = safeNext(Astro.url.searchParams.get("next"))
 ---
-<Layout title="Sign up">
+<Layout title="Sign up" canonical="/user" noindex>
   <h1>Sign up</h1>
   <p data-signed-in hidden>You're logged in as <strong data-username></strong>. <a href="/session">Log out</a> to create another account.</p>
   <p>Answers you've already given in this browser move into your new account, and from then on your progress follows you between devices.</p>

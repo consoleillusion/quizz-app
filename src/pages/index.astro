@@ -13,9 +13,14 @@ const vendors = [...new Map(all.map(e => [e.vendor, e.vendor_name])).entries()]
 // The list changes rarely; let the CDN serve it for five minutes.
 Astro.response.headers.set("cache-control", CDN_CACHE)
 if (wantsJson(Astro.request)) return cached(json({ items: exams }))
+const vendorName = vendors.find(([id]) => id === vendor)?.[1]
+const title = vendorName ? `${vendorName} exams` : "Exams"
+const description = vendorName
+  ? `Practice questions with answers and explanations for ${exams.length} ${vendorName} certification exams.`
+  : `Practice questions with answers and explanations for ${all.length} IT certification exams from ${vendors.map(([, name]) => name).join(", ")}.`
 ---
-<Layout title="Exams">
-  <h1>Exams</h1>
+<Layout title={title} description={description} canonical={vendorName ? `/?vendor=${encodeURIComponent(vendor)}` : "/"} noindex={Boolean(vendor) && !vendorName}>
+  <h1>{title}</h1>
   <nav class="chips cluster" aria-label="Filter by vendor">
     <a href="/" aria-current={vendor ? undefined : "page"}>All</a>
     {vendors.map(([id, name]) => <a href={`/?vendor=${id}`} aria-current={vendor === id ? "page" : undefined}>{name}</a>)}

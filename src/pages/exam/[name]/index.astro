@@ -7,8 +7,10 @@ import Exam from "../../../components/Exam.svelte"
 import Layout from "../../../layouts/Layout.astro"
 import { getExam } from "../../../lib/exams.ts"
 import { CDN_CACHE, cached, HttpError, json, jsonError, methodNotAllowed, wantsJson } from "../../../lib/http.ts"
+import { byDomain, examObjectives } from "../../../lib/objectives.ts"
+import { number } from "../../../lib/tags.ts"
 
-const allow = ["GET"]
+const allow = ["GET", "HEAD"]
 const { request, params } = Astro
 if (!allow.includes(request.method)) return methodNotAllowed(allow)
 const asJson = wantsJson(request)
@@ -24,8 +26,19 @@ try {
 // The page holds nothing personal (the player runs in the browser); let the CDN serve it.
 if (exam) Astro.response.headers.set("cache-control", CDN_CACHE)
 if (asJson && exam) return cached(json(exam))
+// The objective list links to a page per objective; the player still works if it can't be read.
+const domains = exam
+  ? await examObjectives(exam.name, request)
+    .then(objectives => byDomain(exam.domains, objectives))
+    .catch(error => { console.error("exam page: reading the objectives failed", error); return [] })
+  : []
+const objectiveCount = domains.reduce((n, d) => n + d.objectives.length, 0)
+const description = exam
+  ? `${exam.question_count} practice questions with answers and explanations for ${exam.description || exam.name}, `
+    + `across ${exam.domains.length} domains${objectiveCount ? ` and ${objectiveCount} objectives` : ""}.`
+  : undefined
 ---
-<Layout title={exam?.description || exam?.name || "Exam not found"}>
+<Layout title={exam?.description || exam?.name || "Exam not found"} description={description} noindex={!exam}>
   <p><a href="/">← All exams</a></p>
   {exam ? (
     <>
@@ -33,6 +46,22 @@ if (asJson && exam) return cached(json(exam))
       <p>{exam.question_count} questions in {exam.domains.length} domains, served 10 at a time and weighted towards the domains you need most. <small><a href={`${exam.url}?format=json`}>JSON</a></small></p>
       <Exam client:only="svelte" exam={exam} />
       <noscript><Notice variant="informational" text="This exam needs JavaScript." /></noscript>
+      {domains.length > 0 && (
+        <section class="stack">
+          <h2>Questions by objective</h2>
+          <p>The exam's questions grouped by blueprint objective, with answers and explanations.</p>
+          {domains.map(domain => (
+            <section>
+              <h3>{number(domain)} {domain.description}</h3>
+              <ul class="objectives" role="list">
+                {domain.objectives.map(o => (
+                  <li><a href={`${exam.url}/${number(o)}`}>{number(o)} {o.description}</a> <small>{o.questions} questions</small></li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </section>
+      )}
     </>
   ) : (
     <>
@@ -41,3 +70,8 @@ if (asJson && exam) return cached(json(exam))
     </>
   )}
 </Layout>
+
+<style>
+  .objectives { list-style: none; padding: 0; }
+  .objectives li { padding-block: 0.25em; }
+</style>

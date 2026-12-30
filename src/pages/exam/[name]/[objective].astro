@@ -1,0 +1,113 @@
+---
+// /exam/<name>/<objective>: one blueprint objective, e.g. /exam/cisco:300-435/3.2, with all its questions,
+// their answers and explanations, rendered on the server so search engines can read them.
+import Layout from "../../../layouts/Layout.astro"
+import { getExam } from "../../../lib/exams.ts"
+import { CDN_CACHE, HttpError, methodNotAllowed } from "../../../lib/http.ts"
+import { answerLines, domainOf, examObjectives, type Objective, objectiveQuestions } from "../../../lib/objectives.ts"
+import { number } from "../../../lib/tags.ts"
+
+const allow = ["GET", "HEAD"]
+const { request, params } = Astro
+if (!allow.includes(request.method)) return methodNotAllowed(allow)
+
+const kinds: Record<string, string> = {
+  multichoice: "Choose one",
+  multiselect: "Choose all that apply",
+  match: "Match",
+  order: "Put in order",
+  slotfill: "Fill the gaps",
+  open: "Short answer",
+}
+
+let found: { exam: Awaited<ReturnType<typeof getExam>>, objective: Objective, domain: ReturnType<typeof domainOf>, questions: any[] } | undefined
+try {
+  const exam = await getExam(params.name!, request)
+  const objective = /^\d+\.\d+$/.test(params.objective!)
+    ? (await examObjectives(exam.name, request)).find(o => o.name === `${exam.name}:${params.objective}`)
+    : undefined
+  if (!objective) throw new HttpError(404, `No objective ${params.objective} in ${exam.name}`)
+  const questions = await objectiveQuestions(objective, request)
+  found = { exam, objective, domain: domainOf(exam.domains, objective), questions }
+} catch (e) {
+  if (!(e instanceof HttpError)) throw e
+  Astro.response.status = e.status
+}
+
+const site = Astro.site ?? Astro.url
+const title = found ? `${number(found.objective)} ${found.objective.description}` : "Objective not found"
+const description = found
+  ? `${found.questions.length} practice questions with answers and explanations for objective ${number(found.objective)} of `
+    + `${found.exam.description || found.exam.name}: ${found.objective.description}`
+  : undefined
+const breadcrumbs = found && {
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: [
+    { name: "Exams", url: "/" },
+    { name: found.exam.description || found.exam.name, url: found.exam.url },
+    { name: title, url: Astro.url.pathname },
+  ].map((crumb, i) => ({ "@type": "ListItem", position: i + 1, name: crumb.name, item: new URL(crumb.url, site).href })),
+}
+if (found) Astro.response.headers.set("cache-control", CDN_CACHE)
+---
+<Layout title={found ? `${title} · ${found.exam.name.split(":").pop()} practice questions` : title} description={description} noindex={!found}>
+  {breadcrumbs && <script slot="head" type="application/ld+json" is:inline set:html={JSON.stringify(breadcrumbs)} />}
+  {found ? (
+    <>
+      <nav aria-label="Breadcrumb" class="cluster">
+        <a href="/">Exams</a> › <a href={found.exam.url}>{found.exam.description || found.exam.name}</a>
+      </nav>
+      <h1>{title}</h1>
+      <p>
+        Objective {number(found.objective)} of {found.exam.description || found.exam.name}{found.domain && <>, in domain {number(found.domain)} {found.domain.description}</>}.
+        {found.questions.length} practice questions with answers and explanations.
+        To practise them with scoring and progress tracking, <a href={found.exam.url}>take the exam</a>.
+      </p>
+      {found.questions.map((q, i) => (
+        <article class="stack question" id={q.id}>
+          <h2>Question {i + 1} <small>{kinds[q.type] ?? q.type}</small></h2>
+          <div set:html={q.html.text} />
+          {q.exhibit && <pre>{q.exhibit}</pre>}
+          {(q.type === "multichoice" || q.type === "multiselect") && (
+            <ol type="A">{q.html.options.map((option: string) => <li set:html={option} />)}</ol>
+          )}
+          {q.type === "match" && (
+            <div class="columns">
+              <ul>{q.html.prompts.map((p: string) => <li set:html={p} />)}</ul>
+              <ul>{q.html.responses.map((r: string) => <li set:html={r} />)}</ul>
+            </div>
+          )}
+          {q.type === "order" && <ul>{q.html.items.map((item: string) => <li set:html={item} />)}</ul>}
+          {q.type === "slotfill" && <p>Tokens: {q.tokens.flatMap((t: string, k: number) => (k ? [", ", <code>{t}</code>] : [<code>{t}</code>]))}</p>}
+          <details>
+            <summary>Answer</summary>
+            {q.type === "order" ? (
+              <ol>{answerLines(q).map(line => <li set:html={line} />)}</ol>
+            ) : (
+              <ul>{answerLines(q).map(line => <li set:html={line} />)}</ul>
+            )}
+            {q.html.explanation && <div set:html={q.html.explanation} />}
+            {q.links?.length > 0 && (
+              <p>Further reading: {q.links.flatMap((href: string, k: number) => [...(k ? [", "] : []), <a href={href} rel="nofollow noopener">{URL.parse(href)?.hostname ?? href}</a>])}</p>
+            )}
+          </details>
+        </article>
+      ))}
+      <p><a href={found.exam.url}>← All objectives of this exam</a></p>
+    </>
+  ) : (
+    <>
+      <p><a href="/">← All exams</a></p>
+      <h1>Objective not found</h1>
+      <p>There's no objective <code>{params.objective}</code> with questions in <code>{params.name}</code>.</p>
+    </>
+  )}
+</Layout>
+
+<style>
+  .question { padding-block: 1em; border-block-end: 1px solid color-mix(in oklab, currentColor 15%, transparent); }
+  .question h2 small { font-weight: normal; }
+  .columns { display: flex; flex-wrap: wrap; gap: 0 2em; }
+  pre { overflow-x: auto; }
+</style>

@@ -13,7 +13,7 @@ import { CDN_CACHE, HttpError, json, jsonError, methodNotAllowed } from "../lib/
 /** Most question ids one index request may name. */
 const MAX_IDS = 20_000
 
-const allow = ["GET", "POST"]
+const allow = ["GET", "HEAD", "POST"]
 if (!allow.includes(Astro.request.method)) return methodNotAllowed(allow)
 if (Astro.request.method === "POST") {
   const body = await Astro.request.json().catch(() => null)
@@ -31,7 +31,7 @@ if (Astro.request.method === "POST") {
 // The page itself holds nothing personal; let the CDN serve it.
 Astro.response.headers.set("cache-control", CDN_CACHE)
 ---
-<Layout title="Dashboard" description="Your quiz progress over time">
+<Layout title="Dashboard" description="Your quiz progress over time" noindex>
   <h1>Dashboard</h1>
   <p>Your answers over time, from this browser. Choose an exam and a time range.</p>
   <Dashboard client:only="svelte" />

@@ -51,7 +51,7 @@ export const mapLimited = async <T, R>(items: T[], limit: number, each: (item: T
 export type Reader = (path: string) => Promise<Collection>
 
 /** Every resource of a collection: the first page with its page count, then the rest, {@link IN_FLIGHT} at a time. */
-const readAll = async (path: string, read: Reader) => {
+export const readAll = async (path: string, read: Reader) => {
   const first = await read(`${path}&page[size]=${PAGE}&page[number]=1`)
   const pages = Array.from({ length: Math.max(0, (first.meta?.page?.pages ?? 1) - 1) }, (_, i) => i + 2)
   const rest = await mapLimited(pages, IN_FLIGHT, n => read(`${path}&page[size]=${PAGE}&page[number]=${n}&page[total]=false`))

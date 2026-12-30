@@ -7,9 +7,19 @@ import Page from "wacss/components/Page/Page.astro"
 interface Props {
   title: string
   description?: string
+  /** The page's own address, path and query, when it differs from the requested path: search engines index this one. */
+  canonical?: string
+  /** Keep the page out of search results, such as an account page or one that wasn't found. */
+  noindex?: boolean
 }
-const { title, description = "Cisco certification practice quizzes" } = Astro.props
+const {
+  title,
+  description = "Practice questions for IT certification exams, with answers and explanations.",
+  canonical = Astro.url.pathname,
+  noindex = false,
+} = Astro.props
 const path = Astro.url.pathname
+const canonicalUrl = new URL(canonical, Astro.site ?? Astro.url).href
 const next = encodeURIComponent(path)
 // The palette every page uses; the names are in wacss's palettes.dhall.
 const palette = "matcha"
@@ -20,8 +30,8 @@ const links = [
 // The account lives in the browser, so the page renders the signed-out links and the script below
 // turns them into the username when a session is held.
 const account = [
-  { component: "Link", data: { href: `/session?next=${next}`, label: "Log in", "data-account": "login" } },
-  { component: "Link", data: { href: `/user?next=${next}`, label: "Sign up", "data-account": "signup" } },
+  { component: "Link", data: { href: `/session?next=${next}`, label: "Log in", rel: "nofollow", "data-account": "login" } },
+  { component: "Link", data: { href: `/user?next=${next}`, label: "Sign up", rel: "nofollow", "data-account": "signup" } },
 ]
 ---
 <!doctype html>
@@ -30,6 +40,16 @@ const account = [
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Exam Practice" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta name="twitter:card" content="summary" />
+    <slot name="head" />
     <script is:inline>
       // Apply the saved mode before first paint; wacss follows the system setting when none is saved.
       try { const mode = localStorage.getItem("wacss:mode"); if (mode) document.documentElement.dataset.mode = mode } catch {}

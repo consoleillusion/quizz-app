@@ -16,6 +16,8 @@ const onVercel = Boolean(process.env.VERCEL ?? env.VERCEL)
 
 // https://astro.build/config
 export default defineConfig({
+  // Canonical URLs, the sitemap and robots.txt use this address, also on preview deployments.
+  site: "https://techstudy.app",
   output: "server",
   // Vercel can't run the standalone Node server; local builds keep using it.
   // The adapter picks the function runtime from the process running the build: `bun --bun astro build` gives bun1.x,
