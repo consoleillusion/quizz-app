@@ -14,7 +14,8 @@ const colors = () => {
   const style = getComputedStyle(host)
   const faint = (percent: number) => `color-mix(in oklab, ${style.color} ${percent}%, transparent)`
   return {
-    line: style.getPropertyValue("--chart-1").trim(),
+    // wacss may not define --chart-1; fall back to its accent so the line is never drawn without a color
+    line: style.getPropertyValue("--chart-1").trim() || style.getPropertyValue("--color-accent").trim() || style.color,
     axis: style.color,
     grid: faint(15),
   }

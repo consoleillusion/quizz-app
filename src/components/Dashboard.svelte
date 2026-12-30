@@ -26,6 +26,7 @@ import {
   scopeSize,
   summary,
 } from "../lib/stats.ts"
+import { label } from "../lib/tags.ts"
 import TimeChart from "./TimeChart.svelte"
 
 const params = new URLSearchParams(location.search)
@@ -119,9 +120,15 @@ function when(ms: number) {
   })
 }
 
-function quizOf(a: AnswerRecord) {
-  // Purpose: the quiz an answer was given in, for the recent-answers table
-  return meta.quizzes[a.quiz_id]
+function quizOf(a: AnswerRecord): { href: string; title: string } | undefined {
+  // Purpose: where an answer was given, for the recent-answers table: its quiz, else the exam it belongs to
+  const quiz = meta.quizzes[a.quiz_id]
+  if (quiz) return { href: `/quiz/${quiz.slug}`, title: quiz.title }
+  // Exam answers carry the exam's tag id as quiz_id, and answers from the server carry none, so use the question's exam.
+  const examTag = [a.quiz_id, ...(meta.questions[a.question_id]?.tags ?? [])]
+    .map(id => meta.tags[id])
+    .find(t => t?.type === "exam")
+  return examTag ? { href: `/exam/${examTag.name}`, title: label(examTag) } : undefined
 }
 
 async function post(body: object) {
@@ -250,7 +257,7 @@ onMount(async () => {
           {#each recent as a}
             <tr class={a.correct ? "ok" : "bad"}>
               <td>{new Date(a.answered_at).toLocaleString()}</td>
-              <td>{#if quizOf(a)}<a href={`/quiz/${quizOf(a).slug}`}>{quizOf(a).title}</a>{/if}</td>
+              <td>{#if quizOf(a)}{@const q = quizOf(a)!}<a href={q.href}>{q.title}</a>{/if}</td>
               <td>{(details[a.question_id]?.objectives ?? []).join(", ")}</td>
               <td>{meta.questions[a.question_id] ? (details[a.question_id]?.text ?? "…") : "(question no longer exists)"}</td>
               <td><MorphIcon icon={a.correct ? Check : X} size="1.25em" label={a.correct ? "Correct" : "Wrong"} /></td>
@@ -264,5 +271,5 @@ onMount(async () => {
 
 <style>
   /* A thin readiness bar in the first chart color; the number beside it carries the value in text. */
-  .bar { display: inline-block; vertical-align: middle; inline-size: 8em; block-size: 0.6em; border-radius: 4px; background: linear-gradient(to right, var(--chart-1) var(--value), color-mix(in oklab, currentColor 12%, transparent) var(--value)); }
+  .bar { display: inline-block; vertical-align: middle; inline-size: 8em; block-size: 0.6em; border-radius: 4px; background: linear-gradient(to right, var(--chart-1, var(--color-accent, currentColor)) var(--value), color-mix(in oklab, currentColor 12%, transparent) var(--value)); }
 </style>
