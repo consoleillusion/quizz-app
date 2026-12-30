@@ -29,7 +29,7 @@
         "morphicons": "^2.0.2",
         "nunjucks": "^3.2.4",
         "ramda": "^0.32.0",
-        "srs": "github:consoleillusion/srs#047bca603d43977c8d55c06bba8072a1e7602a44",
+        "srs": "github:consoleillusion/srs#4993515997219500fb41f2e8e531cf2056d4fd3c",
         "svelte": "^5.60.2",
         "ts-japi": "^1.12.8",
         "tweetnacl": "^1.0.3",
@@ -334,10 +334,6 @@
     "@napi-rs/wasm-runtime": ["@napi-rs/wasm-runtime@1.2.6", "", { "dependencies": { "@tybys/wasm-util": "^0.10.3" }, "peerDependencies": { "@emnapi/core": "^1.7.1 || 2.0.0-beta.2", "@emnapi/runtime": "^1.7.1 || 2.0.0-beta.2" } }, "sha512-mRyDmEw9/fCDXCGfL1sbgIw/GUK0PVxRW4YwgPN61F3LQ+fSyoBFarJVzgGyhF6kRzEQZ0FejDqm4WLXSeqQmw=="],
 
     "@neon-rs/load": ["@neon-rs/load@0.0.4", "", {}, "sha512-kTPhdZyTQxB+2wpiRcFWrDcejc4JI6tkPuS7UZCG4l6Zvc5kU/gGQ/ozvHTh1XR5tS+UlfAfGuPajjzQjCiHCw=="],
-
-    "@noble/ciphers": ["@noble/ciphers@2.5.0", "", {}, "sha512-8GB6VZwFrAex77/Mu3UBHhoTKxod8lc0yXxoGyhhyp9uXDLBVE4LoIQCJyOcQInmU7s7GcT0jqa3Vm7aTu7Xww=="],
-
-    "@noble/curves": ["@noble/curves@2.5.0", "", { "dependencies": { "@noble/hashes": "2.5.0" } }, "sha512-5PmvPl+TYtKIANX9oGbLxmwjRI2LDwO4jtu5KdHZxm+jVKpRcs8BGlBj3kZjIPkYnVMyEzEzdSXHtsuhcMuidQ=="],
 
     "@noble/hashes": ["@noble/hashes@2.5.0", "", {}, "sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA=="],
 
@@ -783,8 +779,6 @@
 
     "hast-util-whitespace": ["hast-util-whitespace@3.0.0", "", { "dependencies": { "@types/hast": "^3.0.0" } }, "sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw=="],
 
-    "hono": ["hono@4.13.24", "", {}, "sha512-p981GJXImXdtToFBi2P9SiopUeDDqGiFYj/J29F0bNw9QiiTS/pyU5MwA2VhJCOdg0BD9rCamVrxVSv23PxPeg=="],
-
     "html-escaper": ["html-escaper@3.0.3", "", {}, "sha512-RuMffC89BOWQoY0WKGpIhn5gX3iI54O6nRA0yC124NYVtzjmFWBIiFd8M0x+ZdX0P9R4lADg1mgP8C7PxGOWuQ=="],
 
     "html-void-elements": ["html-void-elements@3.0.0", "", {}, "sha512-bEqo66MRXsUGxWHV5IP0PUiAWwoEjba4VCzg0LjFJBpchPaTfyfCKTG6bc5F8ucKec3q5y6qOdGyYTSBEvhCrg=="],
@@ -1097,7 +1091,7 @@
 
     "sprintf-js": ["sprintf-js@1.0.3", "", {}, "sha512-D9cPgkvLlV3t3IzL0D0YLvGA9Ahk4PcvVwUbN0dSGr1aP0Nrt4AEnTUbuGvquEC0mA64Gqt1fzirlRs5ibXx8g=="],
 
-    "srs": ["srs@github:consoleillusion/srs#047bca6", { "dependencies": { "@apidevtools/json-schema-ref-parser": "^16.0.7", "@noble/ciphers": "^2.4.0", "@noble/curves": "^2.4.0", "@noble/hashes": "^2.4.0", "@serenity-kit/opaque": "^1.1.0", "@tursodatabase/database": "^0.8.3", "@tursodatabase/serverless": "^1.4.1", "ajv": "^8.20.0", "ajv-formats": "^3.0.1", "dotenv": "^18.0.10", "hono": "^4.13.18", "yaml": "^2.9.1" }, "bin": { "srs": "./src/cli.ts" } }, "consoleillusion-srs-047bca6", "sha512-mf2PPXnVs6n9sJ55gIOqLdosThD008DXuodzazb1hQmnTP0Bqrj42o7C0UtFgBIObithnhhEPh63seUvh5jsLA=="],
+    "srs": ["srs@github:consoleillusion/srs#4993515", { "bin": { "srs": "./src/cli.ts" } }, "consoleillusion-srs-4993515", "sha512-AqVKzSruubv9syUdg+jCehLkyBVHVIkXbZZTK1A8fsZVXDCAp9NNA4W1TQ+dSWw8E4weilTmLdWu02bSuQ7OLQ=="],
 
     "statuses": ["statuses@2.0.2", "", {}, "sha512-DvEy55V3DB7uknRo+4iOGT5fP1slR8wQohVdknigZPMpMstaKJQWhwiYBACJE3Ul2pTnATihhBYnRhZQHGBiRw=="],
 
@@ -1270,8 +1264,6 @@
     "fluture-sanctuary-types/sanctuary-type-identifiers": ["sanctuary-type-identifiers@3.0.0", "", {}, "sha512-YFXYcG0Ura1dSPd/1xLYtE2XAWUEsBHhMTZvYBOvwT8MeFQwdUOCMm2DC+r94z6H93FVq0qxDac8/D7QpJj6Mg=="],
 
     "libsql/detect-libc": ["detect-libc@2.0.2", "", {}, "sha512-UX6sGumvvqSaXgdKGUsgZWqcUyIXZ/vZTrlRT/iobiKhGL0zL4d3osHj3uqllWJK+i+sixDS/3COVEOFbupFyw=="],
-
-    "load-object/dhall-wasm": ["dhall-wasm@github:consoleillusion/dhall-wasm#2e0e880", {}, "consoleillusion-dhall-wasm-2e0e880", "sha512-Q7MGYgCK+8IVoIJ+omzNzDOIA7jE8AkMyZpXWG+9GXhQKH5O5yTrjFG4EQ+mY4TDkVSjXLLhOxFN1sVhBAG1NQ=="],
 
     "load-object/js-yaml": ["js-yaml@4.3.3", "", { "dependencies": { "argparse": "^2.0.1" }, "bin": { "js-yaml": "bin/js-yaml.js" } }, "sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ=="],
 

@@ -26,6 +26,8 @@ One table with a typed `body` keeps every read indexed: an exam page reads the q
 
 ## Local development
 
+`srs:init` and `srs:serve` run the `srs` program, which the `srs` package from GitHub doesn't include: set `SRS_BINARY` to one you built (`cargo build --release -p srs-server` in an srs checkout gives `target/release/srs`).
+
 ```sh
 bun install
 bun run srs:init     # prints OPAQUE_SERVER_SETUP: put it in .env

@@ -1,7 +1,7 @@
 # The SRS server: the Rust `srs` program, built from source at SRS_REF, alone in an empty image.
 # Built by deploy/srs/setup.sh. Change SRS_REF to move to another srs version, then run setup again.
 FROM docker.io/library/rust:1 AS build
-ARG SRS_REF=e9949c267c21283bcf08a1274012fb88cd9956ca
+ARG SRS_REF=4993515997219500fb41f2e8e531cf2056d4fd3c
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 install -y --no-install-recommends musl-tools \
  && rm -rf /var/lib/apt/lists/* \
