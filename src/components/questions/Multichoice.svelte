@@ -24,7 +24,7 @@ function submit(event: SubmitEvent) {
 <form class="stack" onsubmit={submit}>
   <Fieldset legend="Choose one">
     {#each order as i, k (i)}
-      <label class="cluster {mark(i)}">
+      <label class="answer {mark(i)}">
         <input type="radio" name={q.id} value={i} bind:group={choice} disabled={!!saved} />
         <b>{String.fromCharCode(65 + k)}.</b> <span>{@html q.html.options[i]}</span>
       </label>

@@ -130,6 +130,23 @@
       "tag_id"
     ]
   },
+  "table:report": {
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS `report` (\n  `id` blob PRIMARY KEY DEFAULT (uuid7()) NOT NULL,\n  `updated_at` integer DEFAULT (cast((julianday('now') - 2440587.5)*86400000 as integer)) NOT NULL,\n  `owner` blob,\n  `visibility` text DEFAULT 'private' NOT NULL,\n  `reason` text NOT NULL,\n  `comment` text,\n  `resolved` integer DEFAULT 0,\n  `question_id` blob NOT NULL,\n  CONSTRAINT `report_question_id_fk` FOREIGN KEY (`question_id`) REFERENCES `question`(`id`) ON DELETE CASCADE,\n  CONSTRAINT `report_owner_fk` FOREIGN KEY (`owner`) REFERENCES `user`(`id`) ON DELETE SET NULL,\n  CONSTRAINT `report_visibility_check` CHECK(`visibility` IN ('private'))\n)",
+      "CREATE INDEX IF NOT EXISTS `report_question_id_index` ON `report` (`question_id`)",
+      "CREATE INDEX IF NOT EXISTS `report_owner_index` ON `report` (`owner`)"
+    ],
+    "columns": [
+      "id",
+      "updated_at",
+      "owner",
+      "visibility",
+      "reason",
+      "comment",
+      "resolved",
+      "question_id"
+    ]
+  },
   "table:request_nonce": {
     "statements": [
       "CREATE TABLE IF NOT EXISTS `request_nonce` (\n  `id` blob PRIMARY KEY DEFAULT (uuid7()) NOT NULL,\n  `updated_at` integer DEFAULT (cast((julianday('now') - 2440587.5)*86400000 as integer)) NOT NULL,\n  `owner` blob,\n  `session_id` blob NOT NULL,\n  `nonce` text NOT NULL,\n  `expires_at` integer NOT NULL,\n  CONSTRAINT `request_nonce_owner_fk` FOREIGN KEY (`owner`) REFERENCES `user`(`id`) ON DELETE SET NULL,\n  CONSTRAINT `request_nonce_session_id_nonce_unique` UNIQUE(`session_id`, `nonce`)\n)",
@@ -269,6 +286,11 @@
       "CREATE TRIGGER IF NOT EXISTS `question_tag_updated`\nAFTER UPDATE ON `question_tag`\nFOR EACH ROW\nWHEN NEW.updated_at = OLD.updated_at\nBEGIN\n    UPDATE `question_tag`\n    SET updated_at = CAST(\n      (julianday('now') - 2440587.5) * 86400000 AS INTEGER\n    )\n    WHERE id = OLD.id;\nEND;"
     ]
   },
+  "trigger:report_updated": {
+    "statements": [
+      "CREATE TRIGGER IF NOT EXISTS `report_updated`\nAFTER UPDATE ON `report`\nFOR EACH ROW\nWHEN NEW.updated_at = OLD.updated_at\nBEGIN\n    UPDATE `report`\n    SET updated_at = CAST(\n      (julianday('now') - 2440587.5) * 86400000 AS INTEGER\n    )\n    WHERE id = OLD.id;\nEND;"
+    ]
+  },
   "trigger:request_nonce_updated": {
     "statements": [
       "CREATE TRIGGER IF NOT EXISTS `request_nonce_updated`\nAFTER UPDATE ON `request_nonce`\nFOR EACH ROW\nWHEN NEW.updated_at = OLD.updated_at\nBEGIN\n    UPDATE `request_nonce`\n    SET updated_at = CAST(\n      (julianday('now') - 2440587.5) * 86400000 AS INTEGER\n    )\n    WHERE id = OLD.id;\nEND;"
@@ -337,6 +359,11 @@
   "view:question_tag_view": {
     "statements": [
       "CREATE VIEW `question_tag_view` AS\nSELECT\n  `t`.`id` AS `_key`,\n  (CASE WHEN `t`.`id` IS NULL THEN NULL ELSE (lower(hex(substr(`t`.`id`, 1, 4))) || '-' || lower(hex(substr(`t`.`id`, 5, 2))) || '-' || lower(hex(substr(`t`.`id`, 7, 2))) || '-' || lower(hex(substr(`t`.`id`, 9, 2))) || '-' || lower(hex(substr(`t`.`id`, 11, 6)))) END) AS `id`,\n  `t`.`updated_at` AS `updated_at`,\n  (CASE WHEN `t`.`owner` IS NULL THEN NULL ELSE (lower(hex(substr(`t`.`owner`, 1, 4))) || '-' || lower(hex(substr(`t`.`owner`, 5, 2))) || '-' || lower(hex(substr(`t`.`owner`, 7, 2))) || '-' || lower(hex(substr(`t`.`owner`, 9, 2))) || '-' || lower(hex(substr(`t`.`owner`, 11, 6)))) END) AS `owner`,\n  `t`.`visibility` AS `visibility`,\n  (CASE WHEN `t`.`question_id` IS NULL THEN NULL ELSE (lower(hex(substr(`t`.`question_id`, 1, 4))) || '-' || lower(hex(substr(`t`.`question_id`, 5, 2))) || '-' || lower(hex(substr(`t`.`question_id`, 7, 2))) || '-' || lower(hex(substr(`t`.`question_id`, 9, 2))) || '-' || lower(hex(substr(`t`.`question_id`, 11, 6)))) END) AS `question_id`,\n  (CASE WHEN `t`.`tag_id` IS NULL THEN NULL ELSE (lower(hex(substr(`t`.`tag_id`, 1, 4))) || '-' || lower(hex(substr(`t`.`tag_id`, 5, 2))) || '-' || lower(hex(substr(`t`.`tag_id`, 7, 2))) || '-' || lower(hex(substr(`t`.`tag_id`, 9, 2))) || '-' || lower(hex(substr(`t`.`tag_id`, 11, 6)))) END) AS `tag_id`,\n  (SELECT json_object('id', (CASE WHEN `r`.`id` IS NULL THEN NULL ELSE (lower(hex(substr(`r`.`id`, 1, 4))) || '-' || lower(hex(substr(`r`.`id`, 5, 2))) || '-' || lower(hex(substr(`r`.`id`, 7, 2))) || '-' || lower(hex(substr(`r`.`id`, 9, 2))) || '-' || lower(hex(substr(`r`.`id`, 11, 6)))) END), 'updated_at', `r`.`updated_at`, 'owner', (CASE WHEN `r`.`owner` IS NULL THEN NULL ELSE (lower(hex(substr(`r`.`owner`, 1, 4))) || '-' || lower(hex(substr(`r`.`owner`, 5, 2))) || '-' || lower(hex(substr(`r`.`owner`, 7, 2))) || '-' || lower(hex(substr(`r`.`owner`, 9, 2))) || '-' || lower(hex(substr(`r`.`owner`, 11, 6)))) END), 'visibility', `r`.`visibility`, 'type', `r`.`type`, 'text', `r`.`text`, 'exhibit', `r`.`exhibit`, 'explanation', `r`.`explanation`, 'author', `r`.`author`, 'bloom', `r`.`bloom`, 'difficulty', `r`.`difficulty`, 'links', json(`r`.`links`), 'body', json(`r`.`body`)) FROM `question` AS `r` WHERE `r`.`id` = `t`.`question_id` LIMIT 1) AS `question`,\n  (SELECT json_object('id', (CASE WHEN `r`.`id` IS NULL THEN NULL ELSE (lower(hex(substr(`r`.`id`, 1, 4))) || '-' || lower(hex(substr(`r`.`id`, 5, 2))) || '-' || lower(hex(substr(`r`.`id`, 7, 2))) || '-' || lower(hex(substr(`r`.`id`, 9, 2))) || '-' || lower(hex(substr(`r`.`id`, 11, 6)))) END), 'updated_at', `r`.`updated_at`, 'owner', (CASE WHEN `r`.`owner` IS NULL THEN NULL ELSE (lower(hex(substr(`r`.`owner`, 1, 4))) || '-' || lower(hex(substr(`r`.`owner`, 5, 2))) || '-' || lower(hex(substr(`r`.`owner`, 7, 2))) || '-' || lower(hex(substr(`r`.`owner`, 9, 2))) || '-' || lower(hex(substr(`r`.`owner`, 11, 6)))) END), 'visibility', `r`.`visibility`, 'type', `r`.`type`, 'name', `r`.`name`, 'description', `r`.`description`) FROM `tag` AS `r` WHERE `r`.`id` = `t`.`tag_id` LIMIT 1) AS `tag`\nFROM `question_tag` AS `t`"
+    ]
+  },
+  "view:report_view": {
+    "statements": [
+      "CREATE VIEW `report_view` AS\nSELECT\n  `t`.`id` AS `_key`,\n  (CASE WHEN `t`.`id` IS NULL THEN NULL ELSE (lower(hex(substr(`t`.`id`, 1, 4))) || '-' || lower(hex(substr(`t`.`id`, 5, 2))) || '-' || lower(hex(substr(`t`.`id`, 7, 2))) || '-' || lower(hex(substr(`t`.`id`, 9, 2))) || '-' || lower(hex(substr(`t`.`id`, 11, 6)))) END) AS `id`,\n  `t`.`updated_at` AS `updated_at`,\n  (CASE WHEN `t`.`owner` IS NULL THEN NULL ELSE (lower(hex(substr(`t`.`owner`, 1, 4))) || '-' || lower(hex(substr(`t`.`owner`, 5, 2))) || '-' || lower(hex(substr(`t`.`owner`, 7, 2))) || '-' || lower(hex(substr(`t`.`owner`, 9, 2))) || '-' || lower(hex(substr(`t`.`owner`, 11, 6)))) END) AS `owner`,\n  `t`.`visibility` AS `visibility`,\n  `t`.`reason` AS `reason`,\n  `t`.`comment` AS `comment`,\n  `t`.`resolved` AS `resolved`,\n  (CASE WHEN `t`.`question_id` IS NULL THEN NULL ELSE (lower(hex(substr(`t`.`question_id`, 1, 4))) || '-' || lower(hex(substr(`t`.`question_id`, 5, 2))) || '-' || lower(hex(substr(`t`.`question_id`, 7, 2))) || '-' || lower(hex(substr(`t`.`question_id`, 9, 2))) || '-' || lower(hex(substr(`t`.`question_id`, 11, 6)))) END) AS `question_id`,\n  (SELECT json_object('id', (CASE WHEN `r`.`id` IS NULL THEN NULL ELSE (lower(hex(substr(`r`.`id`, 1, 4))) || '-' || lower(hex(substr(`r`.`id`, 5, 2))) || '-' || lower(hex(substr(`r`.`id`, 7, 2))) || '-' || lower(hex(substr(`r`.`id`, 9, 2))) || '-' || lower(hex(substr(`r`.`id`, 11, 6)))) END), 'updated_at', `r`.`updated_at`, 'owner', (CASE WHEN `r`.`owner` IS NULL THEN NULL ELSE (lower(hex(substr(`r`.`owner`, 1, 4))) || '-' || lower(hex(substr(`r`.`owner`, 5, 2))) || '-' || lower(hex(substr(`r`.`owner`, 7, 2))) || '-' || lower(hex(substr(`r`.`owner`, 9, 2))) || '-' || lower(hex(substr(`r`.`owner`, 11, 6)))) END), 'visibility', `r`.`visibility`, 'type', `r`.`type`, 'text', `r`.`text`, 'exhibit', `r`.`exhibit`, 'explanation', `r`.`explanation`, 'author', `r`.`author`, 'bloom', `r`.`bloom`, 'difficulty', `r`.`difficulty`, 'links', json(`r`.`links`), 'body', json(`r`.`body`)) FROM `question` AS `r` WHERE `r`.`id` = `t`.`question_id` LIMIT 1) AS `question`\nFROM `report` AS `t`"
     ]
   },
   "view:schema_view": {

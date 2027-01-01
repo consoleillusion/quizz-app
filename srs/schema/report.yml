@@ -1,0 +1,33 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Report
+type: object
+additionalProperties: false
+description: >
+  A learner's report of a problem with a question, such as a wrong answer or an
+  unclear explanation. Anyone, signed in or not, can send one; only admins read
+  them, so problems can be found and fixed.
+x-access:
+  create: public
+  visibility: [private]
+  roles:
+    admin: [read, update, delete]
+properties:
+  reason:
+    type: string
+    enum: [wrong answer, unclear question, unclear explanation, typo, other]
+  comment:
+    type: string
+    maxLength: 2000
+    description: What the learner thinks is wrong, in their own words.
+  resolved:
+    type: boolean
+    default: false
+    description: Set once the question has been checked and fixed or the report dismissed.
+required: [reason]
+x-relations:
+  question:
+    table: question
+    cardinality: one
+    required: true
+    onDelete: cascade
+    x-link-any: true

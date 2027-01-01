@@ -122,6 +122,27 @@ export type QuestionTagRelationships = {
 /** A `question_tag` resource object. */
 export type QuestionTagResource = { type: "question_tag", id: string, attributes: QuestionTagAttributes, relationships?: QuestionTagRelationships }
 
+/** Attributes of `report`: A learner's report of a problem with a question, such as a wrong answer or an unclear explanation. Anyone, signed in or not, can send one; only admins read them, so problems can be found and fixed.
+. */
+export type ReportAttributes = {
+  readonly updated_at?: string | null
+  /** Owner user id */
+  readonly owner?: string | null
+  /** Who can read the row; only the owner can write it */
+  visibility?: "private" | null
+  reason: "wrong answer" | "unclear question" | "unclear explanation" | "typo" | "other"
+  /** What the learner thinks is wrong, in their own words. */
+  comment?: string | null
+  /** Set once the question has been checked and fixed or the report dismissed. */
+  resolved?: boolean | null
+}
+/** Relationships of `report`. */
+export type ReportRelationships = {
+  question?: ToOne<"question">
+}
+/** A `report` resource object. */
+export type ReportResource = { type: "report", id: string, attributes: ReportAttributes, relationships?: ReportRelationships }
+
 /** Attributes of `schema`: A stored JSON Schema definition. */
 export type SchemaAttributes = {
   readonly updated_at?: string | null
@@ -241,6 +262,7 @@ export type Resources = {
   question: QuestionResource
   question_share: QuestionShareResource
   question_tag: QuestionTagResource
+  report: ReportResource
   schema: SchemaResource
   tag: TagResource
   user: UserResource

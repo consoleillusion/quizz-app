@@ -25,7 +25,7 @@ function submit(event: SubmitEvent) {
 <form class="stack" onsubmit={submit}>
   <Fieldset legend={`Choose ${q.number_of_selections}`}>
     {#each order as i, k (i)}
-      <label class="cluster {mark(i)}">
+      <label class="answer {mark(i)}">
         <input type="checkbox" value={i} bind:group={chosen} disabled={!!saved || (full && !chosen.includes(i))} />
         <b>{String.fromCharCode(65 + k)}.</b> <span>{@html q.html.options[i]}</span>
       </label>

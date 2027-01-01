@@ -32,7 +32,7 @@ function submit(event: SubmitEvent) {
 
 <form class="stack" onsubmit={submit}>
   <Fieldset legend="Fill each gap from the list">
-    <pre>{#each parts as part}{#if part.text !== undefined}{part.text}{:else}<select class={mark(part.slot)} style="display: inline-block; inline-size: auto" disabled={!!saved} bind:value={fills[part.slot]} aria-label={`Gap ${part.slot + 1}`}><option value={null} disabled>⟦{part.slot + 1}⟧</option>{#each q.tokens as token}<option value={token} disabled={takenElsewhere(token, part.slot)}>{token}</option>{/each}</select>{/if}{/each}</pre>
+    <pre class="wrap">{#each parts as part}{#if part.text !== undefined}{part.text}{:else}<select class={mark(part.slot)} style="display: inline-block; inline-size: auto" disabled={!!saved} bind:value={fills[part.slot]} aria-label={`Gap ${part.slot + 1}`}><option value={null} disabled>⟦{part.slot + 1}⟧</option>{#each q.tokens as token}<option value={token} disabled={takenElsewhere(token, part.slot)}>{token}</option>{/each}</select>{/if}{/each}</pre>
   </Fieldset>
   {#if saved}
     <ul>

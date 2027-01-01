@@ -18,6 +18,7 @@ import Multiselect from "./questions/Multiselect.svelte"
 import Open from "./questions/Open.svelte"
 import Order from "./questions/Order.svelte"
 import Slotfill from "./questions/Slotfill.svelte"
+import Report from "./Report.svelte"
 import Results from "./Results.svelte"
 
 let { quiz, questions, resume = true, onanswer } = $props()
@@ -151,13 +152,13 @@ onMount(async () => {
 
     <div class="cluster" role="group" aria-label="Question navigation">
       <Button label="← Previous" onclick={() => go(pos - 1)} disabled={pos === 0} />
-      <Select label="Jump to question" value={String(pos)} onchange={v => go(Number(v))}
+      <Select aria-label="Jump to question" value={String(pos)} onchange={v => go(Number(v))}
         options={order.map((_, i) => ({ value: String(i), label: `${marker(i)} Q${i + 1}` }))} />
       <Button label="Next →" onclick={() => go(pos + 1)} disabled={pos === order.length - 1} />
       {#if resume}<Button variant="tertiary" label="Restart" onclick={restart} />{/if}
     </div>
 
-    <article id="question" class="stack" aria-live="polite">
+    <article id="question" class="stack question" aria-live="polite">
         <small>Question {pos + 1} of {questions.length} · {typeLabels[q.type]} · Objective {number(ofType("objective")(q.tags))}</small>
         <div>{@html q.html.text}</div>
         {#if q.exhibit && q.type !== "slotfill"}<pre>{q.exhibit}</pre>{/if}
@@ -172,6 +173,7 @@ onMount(async () => {
           </Notice>
           {#if pos < order.length - 1}<div class="cluster"><Button variant="primary" label="Next question →" onclick={() => go(pos + 1)} /></div>{/if}
         {/if}
+        <Report questionId={q.id} />
     </article>
 
     {#if answered === questions.length}
