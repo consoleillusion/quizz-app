@@ -102,8 +102,11 @@ const account = [
   .ok, .bad { color: oklch(from var(--tint) calc(1 - l) c h); background: var(--tint); }
   .ok { --tint: var(--color-positive-tint); }
   .bad { --tint: var(--color-danger-tint); }
-  /* A question sits on the surface tone. */
-  .question { background: var(--color-surface); padding: var(--padding-container); border-radius: var(--border-radius-corner); }
+  /* A question is a card: the surface tone, content padding and a faint hairline frame. */
+  .question {
+    background: var(--color-surface); padding: var(--padding-content); border-radius: var(--border-radius-corner);
+    border: 1px solid color-mix(in oklch, currentColor 15%, transparent);
+  }
   /* An answer option: a faint hairline frame, and its letter stays beside its text, which wraps. */
   .answer {
     display: grid; grid-template-columns: auto auto 1fr; gap: 0.5em; align-items: baseline;
