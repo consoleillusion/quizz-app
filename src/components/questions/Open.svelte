@@ -4,7 +4,7 @@ import Button from "wacss/components/Button/Button.svelte"
 import NumberInput from "wacss/components/NumberInput/NumberInput.svelte"
 import TextInput from "wacss/components/TextInput/TextInput.svelte"
 
-let { q, saved, onsubmit } = $props()
+let { q, saved, onsubmit, actions } = $props()
 let value: string = $state(saved?.answer[0] ?? "")
 const numeric = q.answer_type === "number" || q.answer_type === "integer"
 
@@ -21,5 +21,6 @@ function submit(event: SubmitEvent) {
   {:else}
     <TextInput label="Your answer" bind:value autocomplete="off" required disabled={!!saved} />
   {/if}
-  {#if saved}<p>Accepted: {q.answers.join(", ")}</p>{:else}<div class="cluster"><Button type="submit" variant="primary" label="Check answer" /></div>{/if}
+  {#if saved}<p>Accepted: {q.answers.join(", ")}</p>{/if}
+  <div class="cluster">{#if !saved}<Button type="submit" variant="primary" label="Check answer" />{/if}{@render actions?.()}</div>
 </form>

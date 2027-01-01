@@ -11,7 +11,8 @@ import { withRendering } from "./catalog.ts"
 import { api } from "./srs.ts"
 import { number } from "./tags.ts"
 
-export type Objective = CatalogueTag & { questions: number }
+/** An objective tag with how many questions it has and their ids. */
+export type Objective = CatalogueTag & { questions: number, question_ids: string[] }
 
 const FIELDS = "fields[tag]=type,name,description,questions&sort=id"
 const kept = new Map<string, { at: number, value: Promise<Objective[]> }>()
@@ -27,6 +28,7 @@ const read = (path: string, visitor?: Request) => {
     name: String(t.attributes.name ?? ""),
     description: String(t.attributes.description ?? ""),
     questions: t.relationships?.questions?.data?.length ?? 0,
+    question_ids: (t.relationships?.questions?.data ?? []).map(q => q.id),
   })))
   kept.set(path, { at: Date.now(), value })
   value.catch(() => { if (kept.get(path)?.value === value) kept.delete(path) })

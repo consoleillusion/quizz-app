@@ -113,6 +113,8 @@ const account = [
     border: 1px solid color-mix(in oklch, currentColor 15%, transparent); border-radius: var(--border-radius-corner);
     padding: var(--padding-control-block) var(--padding-control-inline);
   }
+  /* Pushed to the far end of its row, such as "Report a problem" beside "Check answer". */
+  .push-end { margin-inline-start: auto; }
   /* Preformatted text whose long lines, such as a row of gap selectors, wrap. */
   pre.wrap { white-space: pre-wrap; }
   /* Wide tables scroll inside their own box. */

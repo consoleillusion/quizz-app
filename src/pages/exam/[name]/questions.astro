@@ -1,9 +1,10 @@
 ---
 // /exam/<name>/questions: the exam's questions (JSON only).
-//   GET                      {questions: [[id, domain position], ...]}  every question, nothing else
+//   GET                      {questions: [[id, domain position, objective number], ...]}  every question, nothing else
 //   GET ?filter[id]=a,b,c    {items: [...]}  those questions in full (at most 20), ready to play
 import { getExam, getExamQuestions, examIndex } from "../../../lib/exams.ts"
 import { withRendering } from "../../../lib/catalog.ts"
+import { examObjectives } from "../../../lib/objectives.ts"
 import { cached, HttpError, json, jsonError, methodNotAllowed } from "../../../lib/http.ts"
 
 const allow = ["GET"]
@@ -12,7 +13,11 @@ if (!allow.includes(request.method)) return methodNotAllowed(allow)
 try {
   const exam = await getExam(params.name!, request)
   const ids = url.searchParams.get("filter[id]")
-  if (ids === null) return cached(json({ questions: examIndex(exam) }))
+  if (ids === null) return cached(json({ questions: examIndex(exam, await examObjectives(exam.name, request).catch(error => {
+    // Without objectives the player still works, weighting by domain alone.
+    console.error("questions: reading the objectives failed", error)
+    return []
+  })) }))
   const wanted = ids.split(",").map(s => s.trim()).filter(Boolean)
   return cached(json({ items: (await getExamQuestions(exam, wanted, request)).map(withRendering) }))
 } catch (e) {

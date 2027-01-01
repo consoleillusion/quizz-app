@@ -1,12 +1,13 @@
 // Choosing which questions an exam serves next. Pure: no DOM, storage or database access, so the
 // browser and the tests share it.
 //
-// Which domain the next question comes from is a weighted random choice; which question within the
-// domain is a strict order of precedence.
-//   domain weight  (1 - accuracy) * (1 + NOVELTY / (1 + asked / NOVELTY_SCALE)), never below MIN_DOMAIN_WEIGHT
-//                  accuracy is smoothed with one right and one wrong answer, so an untouched domain reads 50%.
-//                  The novelty bonus fades as answers pile up, so thinly asked domains are drawn more often.
-//                  "asked" counts every answer given in the domain, repeats included.
+// The next question's domain is a weighted random choice, then its objective within that domain is
+// another, and the question within the objective follows a strict order of precedence.
+//   area weight    (1 - accuracy)^WEAKNESS * (1 + NOVELTY / (1 + asked / NOVELTY_SCALE)), never below MIN_AREA_WEIGHT
+//                  An area is a domain or an objective. Accuracy is smoothed with one right and one wrong answer,
+//                  so an untouched area reads 50%. Squaring the error rate leans hard towards weak areas: an area
+//                  at 30% right weighs about six times one at 80%. The novelty bonus fades as answers pile up, so
+//                  thinly asked areas are drawn more often. "asked" counts every answer given, repeats included.
 //   question order 1. never answered
 //                  2. answered but not yet understood: the lower its share of right answers, the sooner
 //                  3. understood: more than UNDERSTOOD_ABOVE of its answers were right, so it counts as answered
@@ -15,13 +16,16 @@
 //                     got right once from being shelved for good.
 //                  Ties are broken at random.
 
+/** How many questions are fetched at a time, and how few waiting ones trigger the next fetch. */
 export const BATCH = 10
 export const NOVELTY = 2
 export const NOVELTY_SCALE = 10
-export const MIN_DOMAIN_WEIGHT = 0.05
+export const WEAKNESS = 2
+export const MIN_AREA_WEIGHT = 0.05
 export const UNDERSTOOD_ABOVE = 0.85
 
-export type IndexedQuestion = { id: string; domain: number }
+/** A question of the exam index: its domain position and its objective number, such as "1.4" ("" if none). */
+export type IndexedQuestion = { id: string; domain: number; objective: string }
 export type Tally = { asked: number; correct: number }
 export type History = Record<string, Tally>
 
@@ -49,11 +53,26 @@ export const domainTallies = (index: IndexedQuestion[], history: History, domain
   return tallies
 }
 
-export const domainWeight = ({ asked, correct }: Tally) => {
-  // Purpose: how strongly a domain should be drawn: weak and thinly asked domains weigh more
+export const objectiveTallies = (index: IndexedQuestion[], history: History) => {
+  // Purpose: per-objective counts of answers given and right, over the questions in the exam index
+  const tallies = new Map<string, Tally>()
+  for (const q of index) {
+    const t = history[q.id]
+    const o = tallies.get(q.objective) ?? { asked: 0, correct: 0 }
+    tallies.set(q.objective, o)
+    if (t) {
+      o.asked += t.asked
+      o.correct += t.correct
+    }
+  }
+  return tallies
+}
+
+export const areaWeight = ({ asked, correct }: Tally) => {
+  // Purpose: how strongly a domain or objective should be drawn: weak and thinly asked areas weigh more
   const accuracy = (correct + 1) / (asked + 2)
   const novelty = 1 + NOVELTY / (1 + asked / NOVELTY_SCALE)
-  return Math.max(MIN_DOMAIN_WEIGHT, (1 - accuracy) * novelty)
+  return Math.max(MIN_AREA_WEIGHT, (1 - accuracy) ** WEAKNESS * novelty)
 }
 
 export const questionRank = (t?: Tally): [number, number] =>
@@ -66,7 +85,7 @@ export const questionRank = (t?: Tally): [number, number] =>
 
 export const domainShares = (tallies: Tally[], present: boolean[]) => {
   // Purpose: each domain's share (0..1) of the next draw; domains with no questions get 0
-  const weights = tallies.map((t, i) => (present[i] ? domainWeight(t) : 0))
+  const weights = tallies.map((t, i) => (present[i] ? areaWeight(t) : 0))
   const total = weights.reduce((a, b) => a + b, 0)
   return weights.map(w => (total ? w / total : 0))
 }
@@ -97,6 +116,8 @@ export const drawQuestions = ({
   history,
   domainCount,
   exclude = [],
+  waiting = [],
+  objective,
   count = BATCH,
   rng = Math.random,
 }: {
@@ -104,32 +125,44 @@ export const drawQuestions = ({
   history: History
   domainCount: number
   exclude?: string[]
+  waiting?: string[]
+  objective?: string
   count?: number
   rng?: () => number
 }) => {
-  // Purpose: choose up to `count` distinct question ids: pick a domain by weight, then a question in it.
-  // Questions in `exclude` (already served this visit) are skipped until fewer than `count` remain;
-  // then only the most recent `count` served are skipped.
+  // Purpose: choose up to `count` distinct question ids: a domain by weight, an objective in it by weight, then a
+  // question in that. With `objective`, only that objective's questions are drawn. Questions in `exclude` (already
+  // served this visit) are skipped until fewer than `count` remain; then only those in `waiting` (served and not yet
+  // answered) are skipped, so a small exam or objective comes round again.
+  const scope = objective ? index.filter(q => q.objective === objective) : index
   const skip = new Set(exclude)
-  let pool = index.filter(q => !skip.has(q.id))
+  let pool = scope.filter(q => !skip.has(q.id))
   if (pool.length < count) {
-    const recent = new Set(exclude.slice(-count))
-    pool = index.filter(q => !recent.has(q.id))
+    const held = new Set(waiting)
+    pool = scope.filter(q => !held.has(q.id))
   }
-  const weights = domainShares(
+  const domainWeights = domainShares(
     domainTallies(index, history, domainCount),
     Array.from({ length: domainCount }, () => true)
   )
-  const byDomain = new Map<number, IndexedQuestion[]>()
-  for (const q of pool) byDomain.set(q.domain, [...(byDomain.get(q.domain) ?? []), q])
+  const objectiveWeights = new Map([...objectiveTallies(index, history)].map(([o, t]) => [o, areaWeight(t)]))
+  const tree = new Map<number, Map<string, IndexedQuestion[]>>()
+  for (const q of pool) {
+    const objectives = tree.get(q.domain) ?? new Map<string, IndexedQuestion[]>()
+    tree.set(q.domain, objectives)
+    objectives.set(q.objective, [...(objectives.get(q.objective) ?? []), q])
+  }
   const picked: string[] = []
-  while (picked.length < count && byDomain.size) {
-    const domain = pickWeighted([...byDomain.keys()], d => weights[d] ?? 0, rng)
-    const list = byDomain.get(domain)!
+  while (picked.length < count && tree.size) {
+    const domain = pickWeighted([...tree.keys()], d => domainWeights[d] ?? 0, rng)
+    const objectives = tree.get(domain)!
+    const chosen = pickWeighted([...objectives.keys()], o => objectiveWeights.get(o) ?? 0, rng)
+    const list = objectives.get(chosen)!
     const q = pickFirst(list, x => questionRank(history[x.id]), rng)
     picked.push(q.id)
     list.splice(list.indexOf(q), 1)
-    if (!list.length) byDomain.delete(domain)
+    if (!list.length) objectives.delete(chosen)
+    if (!objectives.size) tree.delete(domain)
   }
   return picked
 }

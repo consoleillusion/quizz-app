@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test"
 import {
   domainShares,
   domainTallies,
-  domainWeight,
+  areaWeight,
   drawQuestions,
   type IndexedQuestion,
+  objectiveTallies,
   questionRank,
   UNDERSTOOD_ABOVE,
   tallyAnswers,
@@ -19,8 +20,8 @@ const seeded = (seed: number) => () => {
 }
 
 const index = (...sizes: number[]): IndexedQuestion[] =>
-  // Purpose: an exam index with sizes[d] questions in domain d, ids like "d1q3"
-  sizes.flatMap((n, d) => Array.from({ length: n }, (_, k) => ({ id: `d${d}q${k}`, domain: d })))
+  // Purpose: an exam index with sizes[d] questions in domain d, ids like "d1q3", all in objective "<d+1>.1"
+  sizes.flatMap((n, d) => Array.from({ length: n }, (_, k) => ({ id: `d${d}q${k}`, domain: d, objective: `${d + 1}.1` })))
 
 describe("tallies", () => {
   test("count answers and right answers per question and per domain", () => {
@@ -40,17 +41,20 @@ describe("tallies", () => {
 
 describe("weights", () => {
   test("a weak domain outweighs a strong one at the same volume", () => {
-    expect(domainWeight({ asked: 20, correct: 5 })).toBeGreaterThan(
-      domainWeight({ asked: 20, correct: 19 })
+    expect(areaWeight({ asked: 20, correct: 5 })).toBeGreaterThan(
+      areaWeight({ asked: 20, correct: 19 })
     )
   })
   test("a thinly asked domain outweighs a heavily asked one at the same accuracy", () => {
-    expect(domainWeight({ asked: 2, correct: 1 })).toBeGreaterThan(
-      domainWeight({ asked: 200, correct: 100 })
+    expect(areaWeight({ asked: 2, correct: 1 })).toBeGreaterThan(
+      areaWeight({ asked: 200, correct: 100 })
     )
   })
+  test("weakness counts heavily: 30% right weighs several times 80% right", () => {
+    expect(areaWeight({ asked: 50, correct: 15 }) / areaWeight({ asked: 50, correct: 40 })).toBeGreaterThan(5)
+  })
   test("a mastered domain never drops to zero", () => {
-    expect(domainWeight({ asked: 500, correct: 500 })).toBeGreaterThan(0)
+    expect(areaWeight({ asked: 500, correct: 500 })).toBeGreaterThan(0)
   })
   test("questions rank: unanswered, then least right, then understood", () => {
     const rank = (asked: number, correct: number) => questionRank({ asked, correct })
@@ -150,14 +154,42 @@ describe("drawQuestions", () => {
     const served = idx.slice(0, 40).map(q => q.id)
     for (const id of draw({}, served)) expect(served).not.toContain(id)
   })
-  test("falls back to the whole exam, minus the last batch, when little is left", () => {
+  test("falls back to the whole exam, minus the questions still waiting, when little is left", () => {
     const all = idx.map(q => q.id)
-    const ids = draw({}, all)
+    const waiting = all.slice(-15)
+    const ids = drawQuestions({ index: idx, history: {}, domainCount: 3, exclude: all, waiting, rng: seeded(1) })
     expect(ids).toHaveLength(10)
-    for (const id of ids) expect(all.slice(-10)).not.toContain(id)
+    for (const id of ids) expect(waiting).not.toContain(id)
   })
   test("returns fewer when the exam is smaller than a batch", () => {
     expect(draw({}, [], 1, index(3))).toHaveLength(3)
     expect(draw({}, [], 1, [])).toEqual([])
+  })
+})
+
+describe("objectives", () => {
+  // One domain with two objectives of ten questions each: 1.1 is going badly, 1.2 well.
+  const idx: IndexedQuestion[] = Array.from({ length: 20 }, (_, k) => ({ id: `q${k}`, domain: 0, objective: k < 10 ? "1.1" : "1.2" }))
+  const history = tallyAnswers([
+    ...Array.from({ length: 30 }, (_, k) => ({ question_id: `q${k % 10}`, correct: k % 5 === 0 })),
+    ...Array.from({ length: 30 }, (_, k) => ({ question_id: `q${10 + (k % 10)}`, correct: k % 10 !== 0 })),
+  ])
+
+  test("tallies answers per objective", () => {
+    const t = objectiveTallies(idx, history)
+    expect(t.get("1.1")).toEqual({ asked: 30, correct: 6 })
+    expect(t.get("1.2")).toEqual({ asked: 30, correct: 27 })
+  })
+  test("draws more from the weak objective inside a domain", () => {
+    let weak = 0, strong = 0
+    for (let s = 1; s <= 200; s++)
+      for (const id of drawQuestions({ index: idx, history, domainCount: 1, count: 4, rng: seeded(s) }))
+        Number(id.slice(1)) < 10 ? weak++ : strong++
+    expect(weak).toBeGreaterThan(strong * 3)
+  })
+  test("a filter draws only that objective's questions", () => {
+    const ids = drawQuestions({ index: idx, history, domainCount: 1, objective: "1.2", count: 20, rng: seeded(1) })
+    expect(ids).toHaveLength(10)
+    for (const id of ids) expect(Number(id.slice(1))).toBeGreaterThanOrEqual(10)
   })
 })

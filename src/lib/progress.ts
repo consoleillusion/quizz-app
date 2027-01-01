@@ -136,20 +136,6 @@ export const currentUserId = async () =>
   // Purpose: the user id answers are being recorded under in this browser
   (await session()).userId
 
-const store = async (name: string, mode: IDBTransactionMode) => {
-  // Purpose: one object store plus the current user id; store is null when IndexedDB isn't usable
-  const { db, userId } = await session()
-  return { s: db ? db.transaction(name, mode).objectStore(name) : null, userId }
-}
-
-export const loadAnswers = async (quizId: string): Promise<AnswerRecord[]> => {
-  // Purpose: the current user's current answers for one quiz
-  const { s, userId } = await store(CURRENT, "readonly")
-  return s
-    ? request(s.index("by_user_quiz").getAll([userId, quizId]))
-    : [...memory.current.values()].filter(r => r.user_id === userId && r.quiz_id === quizId)
-}
-
 export const saveAnswer = async (input: Omit<AnswerRecord, "user_id">) => {
   // Purpose: record an answer for the current user: current answer, history, and the server when signed in
   const { db, userId } = await session()
@@ -166,18 +152,6 @@ export const saveAnswer = async (input: Omit<AnswerRecord, "user_id">) => {
     memory.log.push(record)
   }
   pushAnswers([record]).catch(() => {}) // best effort; the dashboard's sync resends anything missed
-}
-
-export const clearAnswers = async (quizId: string) => {
-  // Purpose: clear the current user's current answers for one quiz (the history keeps them)
-  const { s, userId } = await store(CURRENT, "readwrite")
-  if (!s) {
-    for (const [k, r] of memory.current)
-      if (r.user_id === userId && r.quiz_id === quizId) memory.current.delete(k)
-    return
-  }
-  const keys = await request(s.index("by_user_quiz").getAllKeys([userId, quizId]))
-  await Promise.all(keys.map(k => request(s.delete(k))))
 }
 
 const logKey = (r: { question_id: string; answered_at: string }) =>

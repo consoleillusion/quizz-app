@@ -3,7 +3,7 @@
 import Button from "wacss/components/Button/Button.svelte"
 import Fieldset from "wacss/components/Fieldset/Fieldset.svelte"
 
-let { q, display, saved, onsubmit } = $props()
+let { q, display, saved, onsubmit, actions } = $props()
 const order: number[] = display ?? q.options.map((_: unknown, i: number) => i)
 let chosen: number[] = $state(saved ? [...saved.answer] : [])
 const full = $derived(chosen.length >= q.number_of_selections)
@@ -31,5 +31,5 @@ function submit(event: SubmitEvent) {
       </label>
     {/each}
   </Fieldset>
-  {#if !saved}<div class="cluster"><Button type="submit" variant="primary" label="Check answer" disabled={chosen.length !== q.number_of_selections} /></div>{/if}
+  <div class="cluster">{#if !saved}<Button type="submit" variant="primary" label="Check answer" disabled={chosen.length !== q.number_of_selections} />{/if}{@render actions?.()}</div>
 </form>

@@ -54,7 +54,9 @@ describe("exams from the catalogue", () => {
     const exam = await getExam("cisco:300-435")
     expect(exam.question_count).toBe(3)
     expect(exam.domains.map(d => [d.id, d.question_count])).toEqual([["d1", 1], ["d2", 1], ["d10", 1]])
-    expect(examIndex(exam)).toEqual([["q1", 1], ["q2", 0], ["q3", 2]])
+    expect(examIndex(exam)).toEqual([["q1", 1, ""], ["q2", 0, ""], ["q3", 2, ""]])
+    expect(examIndex(exam, [{ name: "x:1.2", question_ids: ["q2"] }, { name: "x:1.3", question_ids: ["q2", "q3"] }]))
+      .toEqual([["q1", 1, ""], ["q2", 0, "1.2"], ["q3", 2, "1.3"]])
   })
 })
 

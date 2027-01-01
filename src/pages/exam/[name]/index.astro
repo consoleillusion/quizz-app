@@ -1,9 +1,10 @@
 ---
 import Notice from "wacss/components/Notice/Notice.svelte"
 import Exam from "../../../components/Exam.svelte"
-// /exam/<name>: one exam, e.g. /exam/cisco:300-435. All of its questions, served 10 at a time.
+// /exam/<name>: one exam, e.g. /exam/cisco:300-435, played as an unbroken run of questions. ?objective=1.4 narrows
+// the run to one objective.
 //   GET  HTML: the exam player.  JSON (?format=json): the exam and its domains.
-// The player asks /exam/<name>/questions for the question index and then for each batch.
+// The player asks /exam/<name>/questions for the question index and then for more questions as it needs them.
 import Layout from "../../../layouts/Layout.astro"
 import { getExam } from "../../../lib/exams.ts"
 import { CDN_CACHE, cached, HttpError, json, jsonError, methodNotAllowed, wantsJson } from "../../../lib/http.ts"
@@ -32,6 +33,12 @@ const domains = exam
     .then(objectives => byDomain(exam.domains, objectives))
     .catch(error => { console.error("exam page: reading the objectives failed", error); return [] })
   : []
+// The player's results table lists each domain's objectives; it needs only their names and descriptions.
+const outline = domains.map(d => ({
+  name: d.name,
+  description: d.description,
+  objectives: d.objectives.map(o => ({ name: o.name, description: o.description })),
+}))
 const objectiveCount = domains.reduce((n, d) => n + d.objectives.length, 0)
 const description = exam
   ? `${exam.question_count} practice questions with answers and explanations for ${exam.description || exam.name}, `
@@ -43,8 +50,8 @@ const description = exam
   {exam ? (
     <>
       <h1>{exam.description || exam.name}</h1>
-      <p>{exam.question_count} questions in {exam.domains.length} domains, served 10 at a time and weighted towards the domains you need most. <small><a href={`${exam.url}?format=json`}>JSON</a></small></p>
-      <Exam client:only="svelte" exam={exam} />
+      <p>{exam.question_count} questions in {exam.domains.length} domains, weighted towards the domains and objectives you need most. <small><a href={`${exam.url}?format=json`}>JSON</a></small></p>
+      <Exam client:only="svelte" exam={exam} outline={outline} />
       <noscript><Notice variant="informational" text="This exam needs JavaScript." /></noscript>
       {domains.length > 0 && (
         <section class="stack">

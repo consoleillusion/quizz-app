@@ -73,9 +73,18 @@ export const getExam = async (name: string, visitor?: Request) => {
   return found
 }
 
-/** Every question in the exam as [id, domain position], with nothing else, so the browser can choose which to ask for. */
-export const examIndex = (exam: Awaited<ReturnType<typeof getExam>>) =>
-  [...(indexes.get(exam) ?? new Map()).entries()].sort(([a], [b]) => (a < b ? -1 : 1))
+/**
+ * Every question in the exam as [id, domain position, objective number], with nothing else, so the browser can
+ * choose which to ask for. The objective is the first of the exam's objectives, in blueprint order, that holds the
+ * question, such as "1.4", or "" when none does.
+ */
+export const examIndex = (exam: Awaited<ReturnType<typeof getExam>>, objectives: { name: string, question_ids: string[] }[] = []) => {
+  const objectiveOf = new Map<string, string>()
+  for (const o of objectives) for (const id of o.question_ids) if (!objectiveOf.has(id)) objectiveOf.set(id, o.name.split(":").pop()!)
+  return [...(indexes.get(exam) ?? new Map()).entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([id, domain]) => [id, domain, objectiveOf.get(id) ?? ""] as [string, number, string])
+}
 
 /**
  * The stored questions with these ids that belong to the exam, in the order

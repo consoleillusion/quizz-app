@@ -3,7 +3,7 @@
 import Button from "wacss/components/Button/Button.svelte"
 import Fieldset from "wacss/components/Fieldset/Fieldset.svelte"
 
-let { q, saved, onsubmit } = $props()
+let { q, saved, onsubmit, actions } = $props()
 let fills: (string | null)[] = $state(saved ? [...saved.answer] : q.gaps.map(() => null))
 const complete = $derived(fills.every(f => f !== null))
 
@@ -40,7 +40,6 @@ function submit(event: SubmitEvent) {
         {#if mark(g) === "bad"}<li>Gap {g + 1}: <code>{gap.accepted_tokens.join(" or ")}</code></li>{/if}
       {/each}
     </ul>
-  {:else}
-    <div class="cluster"><Button type="submit" variant="primary" label="Check answer" disabled={!complete} /></div>
   {/if}
+  <div class="cluster">{#if !saved}<Button type="submit" variant="primary" label="Check answer" disabled={!complete} />{/if}{@render actions?.()}</div>
 </form>

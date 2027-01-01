@@ -4,7 +4,7 @@ import Button from "wacss/components/Button/Button.svelte"
 import Fieldset from "wacss/components/Fieldset/Fieldset.svelte"
 import SortableList from "wacss/components/SortableList/SortableList.svelte"
 
-let { q, saved, onsubmit } = $props()
+let { q, saved, onsubmit, actions } = $props()
 
 let items = $state(
   (saved ? [...saved.answer] : q.items.map((_: unknown, i: number) => i)).map((i: number) => ({ id: String(i), label: q.plain.items[i] }))
@@ -31,5 +31,5 @@ function submit(event: SubmitEvent) {
     </ol>
   {/if}
 
-  {#if !saved}<div class="cluster"><Button type="submit" variant="primary" label="Check answer" /></div>{/if}
+  <div class="cluster">{#if !saved}<Button type="submit" variant="primary" label="Check answer" />{/if}{@render actions?.()}</div>
 </form>
